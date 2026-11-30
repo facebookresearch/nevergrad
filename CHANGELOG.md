@@ -1,6 +1,10 @@
 # Changelog
 
 ## main
+- `PBOFunction` and `WModelFunction` now use the maintained `ioh` package instead of the unmaintained
+  `IOHexperimenter` 0.2.x. PBO function ids now follow the `ioh` numbering (MIS is fid 22, Ising models are 19-21),
+  the Ising models use `ioh`'s fixed implementations, the W-model epistasis layer and instance transformations follow
+  `ioh`, and `WModelFunction`'s `ruggedness` must now be a multiple of `dim`.
 
 - Optimizers have a `close()` method and can be used as context managers. For optimizers wrapping libraries which call the objective function themselves (eg: scipy), this stops their background thread. Such threads are also stopped once the budget is spent, so scripts no longer hang at exit after `minimize`.
 - Require Python 3.11 or later: Python 3.9 and 3.10 have reached end of life, and CI only runs Python 3.11.
