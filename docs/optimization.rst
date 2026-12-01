@@ -74,6 +74,11 @@ Here is a simpler example in the sequential case (this is what happens in the :c
     :start-after: DOC_BASE_3
     :end-before: DOC_BASE_4
 
+The recommended parameter's :code:`loss` may be :code:`None`, even after a successful optimization.
+Some optimizers recommend a point without attaching an observed loss to it. If you need the
+objective value at the recommended point, evaluate it explicitly as shown above. This is an extra
+evaluation outside the optimizer's budget. For a noisy objective, it is a new observation.
+
 Please make sure that your function returns a float, and that you indeed want to perform minimization and not maximization ;)
 
 
