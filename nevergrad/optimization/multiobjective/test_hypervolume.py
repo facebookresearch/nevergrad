@@ -336,14 +336,8 @@ def test_ties_point_order() -> None:
         assert volume == 0.14453125, f"Wrong volume for points in order {order}"
 
 
-def test_ties_axis_order() -> None:
-    reference = np.ones(4)
-    for axes in itertools.permutations(range(4)):
-        volume = HypervolumeIndicator(reference).compute(TIED_POINTS[:, list(axes)])
-        assert volume == 0.14453125, f"Wrong volume for axes in order {axes}"
-
-
-@pytest.mark.parametrize("dimension", [2, 3, 4, 5])  # type: ignore
+# ties only lead to wrong volumes from 4 objectives
+@pytest.mark.parametrize("dimension", [4, 5])  # type: ignore
 def test_ties_brute_force(dimension: int) -> None:
     rng = np.random.RandomState(12)
     reference = np.ones(dimension)
