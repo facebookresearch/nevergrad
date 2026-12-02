@@ -108,6 +108,7 @@ Implementations are however spread into several files:
 - `oneshot.py <https://github.com/facebookresearch/nevergrad/blob/main/nevergrad/optimization/oneshot.py>`_: this is where one-shot optimizers are implemented
 - `differentialevolution.py <https://github.com/facebookresearch/nevergrad/blob/main/nevergrad/optimization/differentialevolution.py>`_: this is where differential evolution algorithms are implemented.
 - `recastlib.py <https://github.com/facebookresearch/nevergrad/blob/main/nevergrad/optimization/recastlib.py>`_: this is where we implement ask & tell versions of existing Python implementations which do not follow this pattern. The underlying class which helps spawn a subprocess to run the existing implementation into is in `recaster.py <https://github.com/facebookresearch/nevergrad/blob/main/nevergrad/optimization/recaster.py>`_. Hopefully, you won't need this.
+- `externallib.py <https://github.com/facebookresearch/nevergrad/blob/main/nevergrad/optimization/externallib.py>`_: this is where we wrap optimizers of external libraries which provide their own ask & tell interface, so that they do not need to be recast.
 
 If you implement one new algorithm and if this algorithm is not one-shot/evolutionary/recast, you should implement it into `optimizerlib.py <https://github.com/facebookresearch/nevergrad/blob/main/nevergrad/optimization/optimizerlib.py>`_. If you implement a whole family of algorithms, you are welcome to create a new corresponding file.
 Still, this structure is not final, it is bound to evolve and you are welcome to amend it.
