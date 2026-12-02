@@ -32,6 +32,13 @@ Configurable optimizers share the following API to create optimizers instances:
     :special-members: __call__
 
 
+The reference can list a factory in both :code:`ng.families` and
+:code:`nevergrad.optimization.optimizerlib`. For example,
+:code:`ng.families.ParametrizedCMA` and
+:code:`nevergrad.optimization.optimizerlib.ParametrizedCMA` refer to the same
+class. Calling it with CMA options creates a configured factory. Call that
+factory with a parametrization and budget to create the optimizer.
+
 Here is a list of the available configurable optimizers:
 
 .. automodule:: nevergrad.families
