@@ -4,6 +4,7 @@
 
 - Optimizers have a `close()` method and can be used as context managers. For optimizers wrapping libraries which call the objective function themselves (eg: scipy), this stops their background thread. Such threads are also stopped once the budget is spent, so scripts no longer hang at exit after `minimize`.
 - Require Python 3.11 or later: Python 3.9 and 3.10 have reached end of life, and CI only runs Python 3.11.
+- `Pymoo*`, `PymooBatch*`, `CmaFmin2` (and so `MetaModelFmin2` and the optimizers which may select it, such as `NGOpt`), `SMAC3` and `pysot` now use their library's own ask and tell interface instead of a background thread. They follow the same trajectories as before, can be pickled without `enable_pickling`, and no longer change numpy's global random state (except pymoo's CMA-ES). `CmaFmin2` now follows the optimizer's seed. `SMAC3` no longer writes files in `/tmp` and the working directory, no longer resumes earlier runs, and no longer reconfigures logging. `pysot`'s recommendation is no longer sometimes a point of the [0, 1] cube.
 
 ## v0.11.0 (2023-07-25)
 - additional benchmarks
