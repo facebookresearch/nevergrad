@@ -28,7 +28,7 @@ from .optimizerlib import BayesOptim
 from .differentialevolution import DifferentialEvolution
 from .es import EvolutionStrategy
 from .recastlib import NonObjectOptimizer
-from .recastlib import Pymoo
+from .externallib import Pymoo
 from .oneshot import RandomSearchMaker
 from .oneshot import SamplingSearch
 

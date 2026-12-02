@@ -6,11 +6,13 @@
 import inspect
 import logging
 import os
+import pickle
 import platform
 import random
 import re
 import sys
 import tempfile
+import threading
 import time
 import warnings
 from functools import partial
@@ -160,8 +162,6 @@ SLOW = [
 
 
 UNSEEDABLE: tp.List[str] = [
-    "CmaFmin2",
-    "MetaModelFmin2",
     "NLOPT_GN_CRS2_LM",
     "NLOPT_GN_ISRES",
     "NLOPT_GN_ESCH",
@@ -1201,7 +1201,121 @@ def test_pymoo_batched() -> None:
             x = candidates.pop()
             loss = losses.pop()
             optimizer.tell(x, loss)
-    assert len(optimizer._current_batch) == 0  # type: ignore
+    assert optimizer.batch_size == 0  # type: ignore
+
+
+@pytest.mark.parametrize("after_ask", [False, True])  # type: ignore
+def test_pymoo_pickle(after_ask: bool) -> None:
+    # Do 10 ask/tells and optionally another ask.
+    optimizer = ng.optimizers.PymooNSGA2(parametrization=2, budget=300)
+    optimizer.parametrization.random_state.seed(12)
+    for _ in range(10):
+        x = optimizer.ask()
+        optimizer.tell(x, _simple_multiobjective(*x.args, **x.kwargs))
+    if after_ask:
+        x_active = optimizer.ask()
+        x_active_2 = pickle.loads(pickle.dumps(x_active))
+    # Copy the optimizer and copy the copy and complete both to a total of 60 ask/tells
+    optimizer_remade = pickle.loads(pickle.dumps(optimizer))
+    optimizer_remade_remade = pickle.loads(pickle.dumps(optimizer_remade))
+    for opt, active in [(optimizer_remade, "x_active"), (optimizer_remade_remade, "x_active_2")]:
+        for i in range(50):
+            x = locals()[active] if (i == 0 and after_ask) else opt.ask()
+            opt.tell(x, _simple_multiobjective(*x.args, **x.kwargs))
+    # Do a single optimization with 60 ask/tells
+    optimizer_2 = ng.optimizers.PymooNSGA2(parametrization=2, budget=300)
+    optimizer_2.parametrization.random_state.seed(12)
+    for _ in range(60):
+        x = optimizer_2.ask()
+        optimizer_2.tell(x, _simple_multiobjective(*x.args, **x.kwargs))
+    # Check the results all agree.
+    pf2 = optimizer_2.pareto_front()
+    expected_rand = optimizer_2._rng.randint(999999)
+    for opt in (optimizer_remade, optimizer_remade_remade):
+        assert opt.num_ask == 60
+        assert opt.num_tell == 60
+        pf1 = opt.pareto_front()
+        assert len(pf1) == len(pf2)
+        for a_value, b_value in zip([i.value for i in pf1], [i.value for i in pf2]):
+            assert np.allclose(a_value, b_value)
+        # Check that unpickling hasn't caused extra random draws.
+        assert opt._rng.randint(999999) == expected_rand
+
+
+def _run_ask_tell_wrapper(name: str, budget: int, pickle_after: tp.Optional[int]) -> tp.List[np.ndarray]:
+    optimizer_cls = registry[name] if name in registry else getattr(optlib, name)
+    optimizer = optimizer_cls(ng.p.Array(shape=(3,)).set_bounds(-1, 2), budget=budget)
+    optimizer.parametrization.random_state.seed(12)
+    multiobjective = "NSGA2" in name
+    if multiobjective:
+        optimizer.num_objectives = 2
+    asked: tp.List[np.ndarray] = []
+    global_state = pickle.dumps(np.random.get_state())
+    while len(asked) < budget:
+        if pickle_after is not None and len(asked) >= pickle_after:
+            optimizer = pickle.loads(pickle.dumps(optimizer))
+            pickle_after = None
+        candidates = [optimizer.ask()]
+        while len(candidates) < getattr(optimizer, "batch_size", 1):  # PymooBatch: ask the whole population
+            candidates.append(optimizer.ask())
+        for candidate in candidates:
+            asked.append(candidate.value)
+            x = candidate.value
+            optimizer.tell(
+                candidate, _simple_multiobjective(x) if multiobjective else float(np.sum((x - 0.3) ** 2))
+            )
+    return asked
+
+
+@pytest.mark.parametrize(  # type: ignore
+    "name", ["CmaFmin2", "pysot", "PymooNSGA2", "PymooBatchNSGA2", "PymooCMAES", "SMAC3"]
+)
+def test_ask_tell_wrappers(name: str) -> None:
+    """These optimizers use their library's own ask and tell, so they start no thread
+    and give the same results for the same seed, also after pickling"""
+    if name == "SMAC3" and CI:
+        raise SkipTest("too slow for CI!")
+    budget = {"SMAC3": 12, "PymooBatchNSGA2": 300}.get(name, 40)
+    threads = set(threading.enumerate())
+    asked = _run_ask_tell_wrapper(name, budget, pickle_after=None)
+    # (SMAC's random forest may use joblib's daemon threads)
+    assert not [t for t in threading.enumerate() if t not in threads and not t.daemon]
+    np.testing.assert_array_almost_equal(asked, _run_ask_tell_wrapper(name, budget, pickle_after=budget // 2))
+
+
+def test_cmafmin2_restarts() -> None:
+    """CmaFmin2 restarts like cma.fmin(..., restarts=9): population doubling, then a new cycle"""
+    optimizer = ng.optimizers.CmaFmin2(2, budget=10000)
+    popsizes: tp.Dict[int, int] = {}
+    final_means = 0
+    for _ in range(1500):
+        candidate = optimizer.ask()
+        run_id, _, is_final_mean = candidate._meta["#cmafmin2#"]
+        if run_id not in popsizes:
+            popsizes[run_id] = optimizer._es.popsize  # type: ignore
+            if run_id == 3:
+                optimizer._irun = 10  # type: ignore  # pretend the 10 runs are done
+        final_means += is_final_mean
+        optimizer.tell(candidate, 1.0)  # flat: each run stops after a few iterations
+    assert list(popsizes.values())[:6] == [6, 12, 24, 48, 6, 12]
+    assert final_means >= 5
+    assert np.max(np.abs(optimizer._x0 - 0.0)) > 0  # type: ignore  # the new cycle starts from a random point
+
+
+def test_smac3_leaves_no_file(tmp_path: Path) -> None:
+    if CI:
+        raise SkipTest("too slow for CI!")
+    pytest.importorskip("smac")
+    cwd = os.getcwd()
+    tmp_before = set(Path(tempfile.gettempdir()).glob("*smac*"))
+    os.chdir(tmp_path)
+    try:
+        optimizer = ng.optimizers.SMAC3(2, budget=10)
+        optimizer.minimize(lambda x: float(np.sum(x**2)))
+    finally:
+        os.chdir(cwd)
+    assert not list(tmp_path.iterdir())
+    assert set(Path(tempfile.gettempdir()).glob("*smac*")) == tmp_before
 
 
 def test_smoother() -> None:

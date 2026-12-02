@@ -5,14 +5,11 @@
 
 
 import functools
-import math
-import warnings
 import weakref
 import numpy as np
 from scipy import optimize as scipyoptimize
 import nevergrad.common.typing as tp
 from nevergrad.parametrization import parameter as p
-from nevergrad.common import errors
 from . import base
 from .base import IntOrParameter
 from . import recaster
@@ -41,11 +38,9 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
         assert (
             method
             in [
-                "CmaFmin2",
                 "gomea",
                 "gomeablock",
                 "gomeatree",
-                "SMAC3",
                 "BFGS",
                 "RBFGS",
                 "LBFGSB",
@@ -57,22 +52,13 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
                 "COBYLA",
                 "BOBYQA",
                 "SLSQP",
-                "pysot",
-                "negpysot",
                 "Powell",
             ]
             or "NLOPT" in method
             or "DS" in method
             or "BFGS" in method
         ), f"Unknown method '{method}'"
-        if (
-            method == "CmaFmin2"
-            or "NLOPT" in method
-            or "AX" in method
-            or "BOBYQA" in method
-            or "pysot" in method
-            or "SMAC" in method
-        ):
+        if "NLOPT" in method or "AX" in method or "BOBYQA" in method or "SMAC" in method:
             normalizer = p.helpers.Normalizer(self.parametrization)
             #            if normalizer.fully_bounded or method == "AX" or "pysot" == method or "SMAC" in method:
             #                self._normalizer = normalizer
@@ -108,7 +94,7 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
         while remaining > 0:  # try to restart if budget is not elapsed
             # print(f"Iteration with remaining={remaining}")
             options: tp.Dict[str, tp.Any] = {} if weakself.budget is None else {"maxiter": remaining}
-            if weakself.method == "BOBYQA" or (weakself.method == "CmaFmin2" and weakself.dimension == 1):
+            if weakself.method == "BOBYQA":
                 import pybobyqa  # type: ignore
 
                 res = pybobyqa.solve(objective_function, best_x, maxfun=budget, do_logging=False)
@@ -194,142 +180,6 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
                 # print("With %i function calls" % objfunc_calculator.n_calls)
                 if weakself._normalizer is not None:
                     best_x = weakself._normalizer.backward(np.asarray(best_x, dtype=np.float32))
-            elif "pysot" in weakself.method:
-                from poap.controller import BasicWorkerThread, ThreadController  # type: ignore
-
-                from pySOT.experimental_design import SymmetricLatinHypercube  # type: ignore
-                from pySOT.optimization_problems import OptimizationProblem  # type: ignore
-
-                # from pySOT.strategy import SRBFStrategy
-                from pySOT.strategy import DYCORSStrategy  # type: ignore
-                from pySOT.surrogate import CubicKernel, LinearTail, RBFInterpolant  # type: ignore
-
-                class LocalOptimizationProblem(OptimizationProblem):
-                    def eval(self, data):
-                        if weakself._normalizer is not None:
-                            data = weakself._normalizer.backward(np.asarray(data, dtype=np.float32))
-                        val = (
-                            float(objective_function(data))
-                            if "negpysot" not in weakself.method
-                            else -float(objective_function(data))
-                        )
-                        return val
-
-                dim = weakself.dimension
-                opt_prob = LocalOptimizationProblem()
-                # pySOT's OptimizationProblem expects these attributes set after construction
-                # pylint: disable=attribute-defined-outside-init
-                opt_prob.dim = dim
-                opt_prob.lb = np.array([0.0] * dim)
-                opt_prob.ub = np.array([1.0] * dim)
-                opt_prob.int_var = []
-                opt_prob.cont_var = np.array(range(dim))
-                # pylint: enable=attribute-defined-outside-init
-
-                rbf = RBFInterpolant(
-                    dim=opt_prob.dim,
-                    lb=opt_prob.lb,
-                    ub=opt_prob.ub,
-                    kernel=CubicKernel(),
-                    tail=LinearTail(opt_prob.dim),
-                )
-                slhd = SymmetricLatinHypercube(dim=opt_prob.dim, num_pts=2 * (opt_prob.dim + 1))
-                controller = ThreadController()
-                # controller.strategy = SRBFStrategy(
-                #    max_evals=budget, opt_prob=opt_prob, exp_design=slhd, surrogate=rbf, asynchronous=True
-                # )
-                controller.strategy = DYCORSStrategy(
-                    opt_prob=opt_prob, exp_design=slhd, surrogate=rbf, max_evals=budget, asynchronous=True
-                )
-                worker = BasicWorkerThread(controller, opt_prob.eval)
-                controller.launch_worker(worker)
-
-                result = controller.run()
-
-                best_res = result.value
-                best_x = result.params[0]
-
-            elif weakself.method == "SMAC3":
-
-                # Import ConfigSpace and different types of parameters
-                # from smac.configspace import ConfigurationSpace  # type: ignore  # noqa  # pylint: disable=unused-import
-                # from smac.configspace import UniformFloatHyperparameter  # type: ignore
-                # from smac.facade.smac_hpo_facade import SMAC4HPO  # type: ignore  # noqa  # pylint: disable=unused-import
-
-                from ConfigSpace import Configuration, ConfigurationSpace, UniformFloatHyperparameter
-                from smac import HyperparameterOptimizationFacade, Scenario
-
-                # Import SMAC-utilities
-                import threading
-                import os
-                import time
-                from pathlib import Path
-
-                the_date = str(time.time()) + "_" + str(np.random.rand())
-                tag = str(np.random.rand())
-                feed = "/tmp/smac_feed" + the_date + ".txt"
-                fed = "/tmp/smac_fed" + the_date + ".txt"
-
-                def dummy_function():
-                    for _ in range(remaining):
-                        # print(f"side thread waiting for request... ({u}/{weakself.budget})")
-                        while (not Path(feed).is_file()) or os.stat(feed).st_size == 0:
-                            time.sleep(0.1)
-                        time.sleep(0.1)
-                        # print("side thread happy to work on a request...")
-                        data = np.loadtxt(feed)
-                        os.remove(feed)
-                        # print("side thread happy to really work on a request...")
-                        res = objective_function(data)
-                        # print("side thread happy to forward the result of a request...")
-                        f = open(fed, "w")
-                        f.write(str(res))
-                        f.close()
-                    return
-
-                thread = threading.Thread(target=dummy_function)
-                thread.start()
-
-                # print(f"start SMAC3 optimization with budget {budget} in dimension {weakself.dimension}")
-                cs = ConfigurationSpace()
-                cs.add_hyperparameters(
-                    [
-                        UniformFloatHyperparameter(f"x{tag}{i}", 0.0, 1.0, default_value=0.0)
-                        for i in range(weakself.dimension)
-                    ]
-                )
-
-                def smac2_obj(p, seed: int = 0):
-                    # print(f"SMAC3 proposes {p} {type(p)}")
-                    pdata = [p[f"x{tag}{i}"] for i in range(len(p.keys()))]
-                    data = weakself._normalizer.backward(np.asarray(pdata, dtype=float))
-                    # print(f"converted to {data}")
-                    if Path(fed).is_file():
-                        os.remove(fed)
-                    np.savetxt(feed, data)
-                    while (not Path(fed).is_file()) or os.stat(fed).st_size == 0:
-                        time.sleep(0.1)
-                    time.sleep(0.1)
-                    f = open(fed, "r")
-                    res = float(f.read())
-                    f.close()
-                    # print(f"SMAC3 will receive {res}")
-                    return res
-
-                # scenario = Scenario({'cs': cs, 'run_obj': smac2_obj, 'runcount-limit': remaining, 'deterministic': True})
-                scenario = Scenario(
-                    cs, deterministic=True, n_trials=int(remaining)
-                )  # , output_directory="/dev/null")
-
-                smac = HyperparameterOptimizationFacade(scenario, smac2_obj)
-                res = smac.optimize()
-                assert not isinstance(res, list), "Expected a single Configuration from SMAC"
-                best_x = np.array([res[f"x{tag}{k}"] for k in range(len(res.keys()))])
-                best_x = weakself._normalizer.backward(np.asarray(best_x, dtype=float))
-                # print(f"end SMAC optimization {best_x}")
-                thread.join()
-                weakself._num_ask = budget
-
             #            elif weakself.method == "SMAC":
             #                import smac  # noqa  # pylint: disable=unused-import
             #                import scipy.optimize  # noqa  # pylint: disable=unused-import
@@ -426,46 +276,6 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
             #                rvgom.run()
             #                best_x = gomea_f.best_x
 
-            elif weakself.method == "CmaFmin2" and weakself.dimension > 1:
-                import cma  # type: ignore
-
-                def cma_objective_function(data):
-                    # Hopefully the line below does nothing if unbounded and rescales from [0, 1] if bounded.
-                    if weakself._normalizer is not None and weakself._normalizer.fully_bounded:
-                        data = weakself._normalizer.backward(np.asarray(data, dtype=np.float32))
-                    return objective_function(data)
-
-                # cma.fmin2(objective_function, [0.0] * self.dimension, [1.0] * self.dimension, remaining)
-                x0 = (
-                    0.5 * np.ones(weakself.dimension)
-                    if weakself._normalizer is not None and weakself._normalizer.fully_bounded
-                    else np.zeros(weakself.dimension)
-                )
-                num_calls = 0
-                while budget - num_calls > 0:
-                    options = {"maxfevals": budget - num_calls, "verbose": -9}
-                    if weakself._normalizer is not None and weakself._normalizer.fully_bounded:
-                        # Tell CMA to work in [0, 1].
-                        options["bounds"] = [0.0, 1.0]
-                    res = cma.fmin(
-                        cma_objective_function,
-                        x0=x0,
-                        sigma0=0.2,
-                        options=options,
-                        restarts=9,
-                    )
-                    x0 = (
-                        0.5
-                        + np.random.uniform() * np.random.uniform(low=-0.5, high=0.5, size=weakself.dimension)
-                        if weakself._normalizer is not None and weakself._normalizer.fully_bounded
-                        else np.random.randn(weakself.dimension)
-                    )
-                    if res[1] < best_res:
-                        best_res = res[1]
-                        best_x = res[0]
-                        if weakself._normalizer is not None:
-                            best_x = weakself._normalizer.backward(np.asarray(best_x, dtype=np.float32))
-                    num_calls += res[2]
             else:
                 # COBYLA uses tol as its final trust region radius (rhoend), which must be positive:
                 # since scipy 1.16, tol=0 is replaced by 1e-6 with a warning, so pass 1e-6 directly (#1702).
@@ -530,13 +340,26 @@ class NonObjectOptimizer(base.ConfiguredOptimizer):
 
     # pylint: disable=unused-argument
     def __init__(self, *, method: str = "Nelder-Mead", random_restart: bool = False) -> None:
-        super().__init__(_NonObjectMinimizeBase, locals())
+        super().__init__(_non_object_optimizer_class(method), locals())
+        self.recast = method not in _EXTERNAL_ASK_TELL_METHODS
+
+
+# methods which now use their library's own ask and tell interface (see externallib.py),
+# still accepted by NonObjectOptimizer for backward compatibility
+_EXTERNAL_ASK_TELL_METHODS = ("CmaFmin2", "SMAC3", "pysot", "negpysot")
+
+
+def _non_object_optimizer_class(method: str) -> tp.Type[base.Optimizer]:
+    if method in _EXTERNAL_ASK_TELL_METHODS:
+        from . import externallib  # pylint: disable=import-outside-toplevel  # externallib imports recastlib
+
+        return externallib.ASK_TELL_METHODS[method]
+    return _NonObjectMinimizeBase
 
 
 AX = NonObjectOptimizer(method="AX").set_name("AX", register=True)
 BOBYQA = NonObjectOptimizer(method="BOBYQA").set_name("BOBYQA", register=True)
 NelderMead = NonObjectOptimizer(method="Nelder-Mead").set_name("NelderMead", register=True)
-CmaFmin2 = NonObjectOptimizer(method="CmaFmin2").set_name("CmaFmin2", register=True)
 # GOMEA = NonObjectOptimizer(method="gomea").set_name("GOMEA", register=True)
 # GOMEABlock = NonObjectOptimizer(method="gomeablock").set_name("GOMEABlock", register=True)
 # GOMEATree = NonObjectOptimizer(method="gomeatree").set_name("GOMEATree", register=True)
@@ -574,296 +397,6 @@ NLOPT_LN_NELDERMEAD = NonObjectOptimizer(method="NLOPT_LN_NELDERMEAD").set_name(
 # AX = NonObjectOptimizer(method="AX").set_name("AX", register=True)
 # BOBYQA = NonObjectOptimizer(method="BOBYQA").set_name("BOBYQA", register=True)
 # SMAC = NonObjectOptimizer(method="SMAC").set_name("SMAC", register=True)
-SMAC3 = NonObjectOptimizer(method="SMAC3").set_name("SMAC3", register=True)
-
-
-class _PymooMinimizeBase(recaster.SequentialRecastOptimizer):
-    def __init__(
-        self,
-        parametrization: IntOrParameter,
-        budget: tp.Optional[int] = None,
-        num_workers: int = 1,
-        *,
-        algorithm: str,
-    ) -> None:
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
-        # configuration
-        self.algorithm = algorithm
-        self._no_hypervolume = True
-        self._initial_seed = -1
-
-    def get_optimization_function(self) -> tp.Callable[[tp.Callable[..., tp.Any]], tp.Optional[tp.ArrayLike]]:
-        if self._initial_seed == -1:
-            self._initial_seed = self._rng.randint(2**30)
-        return functools.partial(self._optimization_function, weakref.proxy(self))
-        # pylint:disable=useless-return
-
-    @staticmethod
-    def _optimization_function(
-        weakself: tp.Any, objective_function: tp.Callable[[tp.ArrayLike], float]
-    ) -> tp.Optional[tp.ArrayLike]:
-        # pylint:disable=unused-argument, import-outside-toplevel
-        from pymoo import optimize as pymoooptimize
-
-        problem = _create_pymoo_problem(weakself, objective_function)
-        if weakself.algorithm == "CMAES":
-            from pymoo.algorithms.soo.nonconvex.cmaes import CMAES
-
-            algorithm = CMAES(x0=np.random.random(problem.n_var), maxfevals=weakself.budget)
-        elif weakself.algorithm == "BIPOP":
-            from pymoo.algorithms.soo.nonconvex.cmaes import CMAES
-
-            algorithm = CMAES(
-                x0=np.random.random(problem.n_var),
-                sigma=0.5,
-                restarts=2,
-                maxfevals=weakself.budget,
-                tolfun=1e-6,
-                tolx=1e-6,
-                restart_from_best=True,
-                bipop=True,
-            )
-        else:
-            algorithm = _get_pymoo_algorithm(weakself.algorithm)
-        pymoooptimize.minimize(problem, algorithm, seed=weakself._initial_seed)
-        return None
-
-    def _internal_ask_candidate(self) -> p.Parameter:
-        """
-        Special version to make sure that num_objectives has been set before
-        the proper _internal_ask_candidate, in our parent class, is called.
-        """
-        if self.num_objectives == 0:
-            # dummy ask i.e. not activating pymoo until num_objectives is set
-            warnings.warn(
-                "with this optimizer, it is more efficient to set num_objectives before the optimization begins",
-                errors.NevergradRuntimeWarning,
-            )
-            # We need to get a datapoint that is a random point in parameter space,
-            # and waste an evaluation on it.
-            return self.parametrization.spawn_child()
-        return super()._internal_ask_candidate()
-
-    def _internal_tell_candidate(self, candidate: p.Parameter, loss: float) -> None:
-        """
-        Special version to make sure that we the extra initial evaluation which
-        we may have done in order to get num_objectives, is discarded.
-        Note that this discarding means that the extra point will not make it into
-        replay_archive_tell. Correspondingly, because num_objectives will make it into
-        the pickle, __setstate__ will never need a dummy ask.
-        """
-        if self._messaging_thread is None:
-            return  # dummy tell i.e. not activating pymoo until num_objectives is set
-        super()._internal_tell_candidate(candidate, loss)
-
-    def _post_loss(self, candidate: p.Parameter, loss: float) -> tp.Loss:
-        # pylint: disable=unused-argument
-        """
-        Multi-Objective override for this function.
-        """
-        return candidate.losses
-
-
-class Pymoo(base.ConfiguredOptimizer):
-    """Wrapper over Pymoo optimizer implementations, in standard ask and tell format.
-    This is actually an import from Pymoo Optimize.
-
-    Parameters
-    ----------
-    algorithm: str
-
-        Use "algorithm-name" with following names to access algorithm classes:
-        Single-Objective
-        -"de"
-        -'ga'
-        -"brkga"
-        -"nelder-mead"
-        -"pattern-search"
-        -"cmaes"
-        Multi-Objective
-        -"nsga2"
-        Multi-Objective requiring reference directions, points or lines
-        -"rnsga2"
-        -"nsga3"
-        -"unsga3"
-        -"rnsga3"
-        -"moead"
-        -"ctaea"
-
-    Note
-    ----
-    These optimizers do not support asking several candidates in a row
-    """
-
-    recast = True
-    no_parallelization = True
-
-    # pylint: disable=unused-argument
-    def __init__(self, *, algorithm: str) -> None:
-        super().__init__(_PymooMinimizeBase, locals())
-
-
-class _PymooBatchMinimizeBase(recaster.BatchRecastOptimizer):
-
-    # pylint: disable=abstract-method
-
-    def __init__(
-        self,
-        parametrization: IntOrParameter,
-        budget: tp.Optional[int] = None,
-        num_workers: int = 1,
-        *,
-        algorithm: str,
-    ) -> None:
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
-        # configuration
-        self.algorithm = algorithm
-        self._no_hypervolume = True
-        self._initial_seed = -1
-
-    def get_optimization_function(self) -> tp.Callable[[tp.Callable[..., tp.Any]], tp.Optional[tp.ArrayLike]]:
-        if self._initial_seed == -1:
-            self._initial_seed = self._rng.randint(2**30)
-        return functools.partial(self._optimization_function, weakref.proxy(self))
-        # pylint:disable=useless-return
-
-    @staticmethod
-    def _optimization_function(
-        weakself: tp.Any, objective_function: tp.Callable[[tp.ArrayLike], float]
-    ) -> tp.Optional[tp.ArrayLike]:
-        # pylint:disable=unused-argument, import-outside-toplevel
-        from pymoo import optimize as pymoooptimize
-
-        algorithm = _get_pymoo_algorithm(weakself.algorithm)
-        problem = _create_pymoo_problem(weakself, objective_function, False)
-        pymoooptimize.minimize(problem, algorithm, seed=weakself._initial_seed)
-        return None
-
-    def _internal_ask_candidate(self) -> p.Parameter:
-        """Reads messages from the thread in which the underlying optimization function is running
-        New messages are sent as "ask".
-        """
-        # get a datapoint that is a random point in parameter space
-        if self.num_objectives == 0:  # dummy ask i.e. not activating pymoo until num_objectives is set
-            warnings.warn(
-                "with this optimizer, it is more efficient to set num_objectives before the optimization begins",
-                errors.NevergradRuntimeWarning,
-            )
-            return self.parametrization.spawn_child()
-        return super()._internal_ask_candidate()
-
-    def _internal_tell_candidate(self, candidate: p.Parameter, loss: float) -> None:
-        """Returns value for a point which was "asked"
-        (none asked point cannot be "tell")
-        """
-        if self._messaging_thread is None:
-            return  # dummy tell i.e. not activating pymoo until num_objectives is set
-        super()._internal_tell_candidate(candidate, loss)
-
-    def _post_loss(self, candidate: p.Parameter, loss: float) -> tp.Loss:
-        # pylint: disable=unused-argument
-        """
-        Multi-Objective override for this function.
-        """
-        return candidate.losses
-
-
-class PymooBatch(base.ConfiguredOptimizer):
-    """Wrapper over Pymoo optimizer implementations, in standard ask and tell format.
-    This is actually an import from Pymoo Optimize.
-
-    Parameters
-    ----------
-    algorithm: str
-
-        Use "algorithm-name" with following names to access algorithm classes:
-        Single-Objective
-        -"de"
-        -'ga'
-        -"brkga"
-        -"nelder-mead"
-        -"pattern-search"
-        -"cmaes"
-        Multi-Objective
-        -"nsga2"
-        Multi-Objective requiring reference directions, points or lines
-        -"rnsga2"
-        -"nsga3"
-        -"unsga3"
-        -"rnsga3"
-        -"moead"
-        -"ctaea"
-
-    Note
-    ----
-    These optimizers do not support asking several candidates in a row
-    """
-
-    recast = True
-
-    # pylint: disable=unused-argument
-    def __init__(self, *, algorithm: str) -> None:
-        super().__init__(_PymooBatchMinimizeBase, locals())
-
-
-def _get_pymoo_algorithm(name: str):
-    """Instantiate a pymoo algorithm by name (replaces removed pymoo.factory.get_algorithm)."""
-    # pylint:disable=import-outside-toplevel
-    _PYMOO_ALGORITHMS = {
-        "de": "pymoo.algorithms.soo.nonconvex.de.DE",
-        "ga": "pymoo.algorithms.soo.nonconvex.ga.GA",
-        "brkga": "pymoo.algorithms.soo.nonconvex.brkga.BRKGA",
-        "nelder-mead": "pymoo.algorithms.soo.nonconvex.nelder.NelderMead",
-        "pattern-search": "pymoo.algorithms.soo.nonconvex.pattern.PatternSearch",
-        "cmaes": "pymoo.algorithms.soo.nonconvex.cmaes.CMAES",
-        "nsga2": "pymoo.algorithms.moo.nsga2.NSGA2",
-        "rnsga2": "pymoo.algorithms.moo.rnsga2.RNSGA2",
-        "nsga3": "pymoo.algorithms.moo.nsga3.NSGA3",
-        "unsga3": "pymoo.algorithms.moo.unsga3.UNSGA3",
-        "rnsga3": "pymoo.algorithms.moo.rnsga3.RNSGA3",
-        "moead": "pymoo.algorithms.moo.moead.MOEAD",
-        "ctaea": "pymoo.algorithms.moo.ctaea.CTAEA",
-    }
-    import importlib
-
-    qualname = _PYMOO_ALGORITHMS[name]
-    module_path, class_name = qualname.rsplit(".", 1)
-    module = importlib.import_module(module_path)
-    return getattr(module, class_name)()
-
-
-def _create_pymoo_problem(
-    optimizer: base.Optimizer,
-    objective_function: tp.Callable[[tp.ArrayLike], float],
-    elementwise: bool = True,
-):
-    # pylint:disable=import-outside-toplevel
-    from pymoo.core.problem import ElementwiseProblem, Problem  # type: ignore
-
-    Base = ElementwiseProblem if elementwise else Problem
-
-    class _PymooProblem(Base):  # type: ignore
-        def __init__(self, optimizer, objective_function):
-            self.objective_function = objective_function
-            super().__init__(
-                n_var=optimizer.dimension,
-                n_obj=optimizer.num_objectives,
-                n_constr=0,  # constraints handled already by nevergrad
-                xl=-math.pi * 0.5,
-                xu=math.pi * 0.5,
-            )
-
-        def _evaluate(self, X, out, *args, **kwargs):
-            # pylint:disable=unused-argument
-            # pymoo is supplying us with bounded parameters in [-pi/2,pi/2]. Nevergrad wants unbounded reals from us.
-            out["F"] = self.objective_function(np.tan(X))
-
-    return _PymooProblem(optimizer, objective_function)
-
-
-PymooCMAES = Pymoo(algorithm="CMAES").set_name("PymooCMAES", register=True)
-PymooBIPOP = Pymoo(algorithm="BIPOP").set_name("PymooBIPOP", register=True)
-PymooNSGA2 = Pymoo(algorithm="nsga2").set_name("PymooNSGA2", register=True)
 
 
 ##Not yet included, coming.
@@ -980,8 +513,6 @@ PymooNSGA2 = Pymoo(algorithm="nsga2").set_name("PymooNSGA2", register=True)
 #        super().__init__(_LamctsMinimizeBase, locals())
 #
 
-PymooBatchNSGA2 = PymooBatch(algorithm="nsga2").set_name("PymooBatchNSGA2", register=False)
-pysot = NonObjectOptimizer(method="pysot").set_name("pysot", register=True)
 
 DSbase = NonObjectOptimizer(method="DSbase").set_name("DSbase", register=True)
 DS3p = NonObjectOptimizer(method="DS3p").set_name("DS3p", register=True)
