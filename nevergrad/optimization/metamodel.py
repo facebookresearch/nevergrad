@@ -9,6 +9,7 @@ import time
 from . import utils
 from .base import registry
 from . import callbacks
+from nevergrad.parametrization import parameter as p
 
 
 class MetaModelFailure(ValueError):
@@ -180,8 +181,12 @@ def learn_on_k_best(
         for cls in (
             (Powell, DE) if algorithm != "image" else (DiscreteLenglerOnePlusOne,)
         ):  # Powell excellent here, DE as a backup for thread safety.
+            parametrization: tp.Any = para if (para is not None and algorithm == "image") else dimension
+            if para is not None and algorithm != "image":
+                parametrization = p.Array(shape=(dimension,))
+                parametrization.random_state = para.random_state
             optimizer = cls(
-                parametrization=para if (para is not None and algorithm == "image") else dimension,
+                parametrization=parametrization,
                 budget=45 * dimension + 30,
             )
             # limit to 20s at most

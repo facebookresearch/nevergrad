@@ -442,8 +442,15 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
                     else np.zeros(weakself.dimension)
                 )
                 num_calls = 0
+                rng = np.random.RandomState(weakself._rng.randint(2**30))
                 while budget - num_calls > 0:
-                    options = {"maxfevals": budget - num_calls, "verbose": -9}
+                    # Supplying randn isolates CMA sampling; NaN disables pycma's global reseeding.
+                    options = {
+                        "maxfevals": budget - num_calls,
+                        "verbose": -9,
+                        "randn": rng.randn,
+                        "seed": np.nan,
+                    }
                     if weakself._normalizer is not None and weakself._normalizer.fully_bounded:
                         # Tell CMA to work in [0, 1].
                         options["bounds"] = [0.0, 1.0]
@@ -455,10 +462,9 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
                         restarts=9,
                     )
                     x0 = (
-                        0.5
-                        + np.random.uniform() * np.random.uniform(low=-0.5, high=0.5, size=weakself.dimension)
+                        0.5 + rng.uniform() * rng.uniform(low=-0.5, high=0.5, size=weakself.dimension)
                         if weakself._normalizer is not None and weakself._normalizer.fully_bounded
-                        else np.random.randn(weakself.dimension)
+                        else rng.randn(weakself.dimension)
                     )
                     if res[1] < best_res:
                         best_res = res[1]
