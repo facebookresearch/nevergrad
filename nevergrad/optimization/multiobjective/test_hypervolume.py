@@ -299,7 +299,7 @@ def test_version_consistency() -> None:
         [(110, 110, 100), (110, 90, 87), (80, 80, 36), (50, 50, 55), (105, 30, 43), (110, 110, 100)]
     )
     volume = hv.compute(front)
-    assert volume == 11113.0
+    assert volume == 49764.0  # only (50, 50, 55) dominates the reference point
 
 
 def test_reference_no_pointy() -> None:
@@ -312,7 +312,7 @@ def test_reference_no_pointy() -> None:
         ]
     )
     volume = hv.compute(front)
-    assert volume == -3  # not sure this is expected
+    assert volume == 0.0
 
 
 def brute_force_hypervolume(points: np.ndarray, reference: np.ndarray) -> float:
@@ -349,3 +349,31 @@ def test_ties_brute_force(dimension: int) -> None:
             rng.shuffle(points)
             volume = HypervolumeIndicator(reference).compute(points)
             np.testing.assert_almost_equal(volume, expected, err_msg=f"Wrong volume for {points.tolist()}")
+
+
+def _brute_force_hypervolume(points: np.ndarray, reference: np.ndarray) -> float:
+    boxes = [p for p in points if np.all(p < reference)]
+    volume = 0.0
+    for k in range(1, len(boxes) + 1):
+        for subset in itertools.combinations(boxes, k):
+            volume += (-1) ** (k + 1) * np.prod(reference - np.max(subset, axis=0))
+    return float(volume)
+
+
+def test_hypervolume_ignores_points_outside_reference() -> None:
+    reference = np.ones(3)
+    inside = np.array([[0.2, 0.3, 0.4]])
+    outside = np.array([[0.5, 0.1, 1.2]])
+    hv = HypervolumeIndicator(reference)
+    np.testing.assert_almost_equal(hv.compute(np.vstack([inside, outside])), 0.8 * 0.7 * 0.6)
+    np.testing.assert_almost_equal(hv.compute(outside), 0.0)
+
+
+@pytest.mark.parametrize("dimension", [2, 3, 4])
+def test_hypervolume_with_points_outside_reference_brute_force(dimension: int) -> None:
+    rng = np.random.RandomState(dimension)
+    reference = np.ones(dimension)
+    for _ in range(100):
+        points = rng.uniform(0, 1.3, size=(rng.randint(1, 7), dimension))
+        expected = _brute_force_hypervolume(points, reference)
+        np.testing.assert_almost_equal(HypervolumeIndicator(reference).compute(points), expected)

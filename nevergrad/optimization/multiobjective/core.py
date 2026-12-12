@@ -255,7 +255,7 @@ class ParetoFront:
             else:
                 score: float = 0.0
                 for v in self._pareto:
-                    best_score = float("inf") if subset != "EPS" else 0.0
+                    best_score = float("inf")
                     for pa in tentative:
                         if subset == "loss-covering":  # Equivalent to IGD.
                             best_score = min(best_score, np.linalg.norm(pa.losses - v.losses))  # type: ignore
@@ -267,6 +267,6 @@ class ParetoFront:
                             )  # TODO verify
                         else:
                             raise ValueError(f'Unknown subset for Pareto-Set subsampling: "{subset}"')
-                    score += best_score**2 if subset != "EPS" else max(score, best_score)
+                    score = max(score, best_score) if subset == "EPS" else score + best_score**2
                 scores += [score]
         return tentatives[scores.index(min(scores))]  # type: ignore
