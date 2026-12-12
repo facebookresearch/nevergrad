@@ -351,15 +351,6 @@ def test_ties_brute_force(dimension: int) -> None:
             np.testing.assert_almost_equal(volume, expected, err_msg=f"Wrong volume for {points.tolist()}")
 
 
-def _brute_force_hypervolume(points: np.ndarray, reference: np.ndarray) -> float:
-    boxes = [p for p in points if np.all(p < reference)]
-    volume = 0.0
-    for k in range(1, len(boxes) + 1):
-        for subset in itertools.combinations(boxes, k):
-            volume += (-1) ** (k + 1) * np.prod(reference - np.max(subset, axis=0))
-    return float(volume)
-
-
 def test_hypervolume_ignores_points_outside_reference() -> None:
     reference = np.ones(3)
     inside = np.array([[0.2, 0.3, 0.4]])
@@ -375,5 +366,5 @@ def test_hypervolume_with_points_outside_reference_brute_force(dimension: int) -
     reference = np.ones(dimension)
     for _ in range(100):
         points = rng.uniform(0, 1.3, size=(rng.randint(1, 7), dimension))
-        expected = _brute_force_hypervolume(points, reference)
+        expected = brute_force_hypervolume(points[np.all(points < reference, axis=1)], reference)
         np.testing.assert_almost_equal(HypervolumeIndicator(reference).compute(points), expected)
