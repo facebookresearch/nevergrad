@@ -20,6 +20,9 @@ runs:
         # which newer compilers (e.g. the ubuntu-26.04 image of the 8-core-ubuntu runner) require.
         ( unset GITHUB_REF ; CPPFLAGS="-include cstdint" pip install --progress-bar off IOHexperimenter>=0.2.9.2 )
         pip install --progress-bar off -e .[all]
+        # torch 2.16 removed torch.jit.script, which linear_operator 0.6.1 (used by ax) still calls.
+        # Fixed upstream in cornellius-gp/linear_operator#134; remove this once a release includes it.
+        pip install --progress-bar off "linear_operator @ git+https://github.com/cornellius-gp/linear_operator.git@1c5e24bc774352461be818b9d347e93ddee7d7f7"
         #pip install --progress-bar off --use-deprecated=legacy-resolver -e .[all]
         pip install --progress-bar off -U matplotlib==3.9.0 pyomo==6.10.0
         pip install keras==2.6.0  # issue on Nov 4th 2021
