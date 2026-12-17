@@ -442,8 +442,15 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
                     else np.zeros(weakself.dimension)
                 )
                 num_calls = 0
+                rng = np.random.RandomState(weakself._rng.randint(2**30))
                 while budget - num_calls > 0:
-                    options = {"maxfevals": budget - num_calls, "verbose": -9}
+                    # CMA samples with rng.randn; seed=nan stops pycma from reseeding numpy's global random state
+                    options = {
+                        "maxfevals": budget - num_calls,
+                        "verbose": -9,
+                        "randn": rng.randn,
+                        "seed": np.nan,
+                    }
                     if weakself._normalizer is not None and weakself._normalizer.fully_bounded:
                         # Tell CMA to work in [0, 1].
                         options["bounds"] = [0.0, 1.0]
@@ -455,15 +462,15 @@ class _NonObjectMinimizeBase(recaster.SequentialRecastOptimizer):
                         restarts=9,
                     )
                     x0 = (
-                        0.5
-                        + np.random.uniform() * np.random.uniform(low=-0.5, high=0.5, size=weakself.dimension)
+                        0.5 + rng.uniform() * rng.uniform(low=-0.5, high=0.5, size=weakself.dimension)
                         if weakself._normalizer is not None and weakself._normalizer.fully_bounded
-                        else np.random.randn(weakself.dimension)
+                        else rng.randn(weakself.dimension)
                     )
                     if res[1] < best_res:
                         best_res = res[1]
                         best_x = res[0]
-                        if weakself._normalizer is not None:
+                        # as in cma_objective_function: CMA works in [0, 1] only if fully bounded
+                        if weakself._normalizer is not None and weakself._normalizer.fully_bounded:
                             best_x = weakself._normalizer.backward(np.asarray(best_x, dtype=np.float32))
                     num_calls += res[2]
             else:

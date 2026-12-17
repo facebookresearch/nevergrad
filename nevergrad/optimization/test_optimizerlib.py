@@ -1155,6 +1155,31 @@ def test_paraportfolio_de() -> None:
             opt.tell(cand, np.random.rand())
 
 
+@pytest.mark.parametrize("bounded", [False, True])  # type: ignore
+def test_cmafmin2_seeding(bounded: bool) -> None:
+    """CmaFmin2 follows the parametrization's seed and leaves numpy's global random state alone"""
+
+    def run(seed: int, global_seed: int) -> np.ndarray:
+        np.random.seed(global_seed)
+        param = ng.p.Array(shape=(3,))
+        if bounded:
+            param.set_bounds(-2.0, 2.0)
+        param.random_state = np.random.RandomState(seed)
+        global_state = np.random.get_state()
+        points = []
+        with ng.optimizers.CmaFmin2(param, budget=60) as optimizer:
+            for _ in range(60):
+                candidate = optimizer.ask()
+                points.append(candidate.value)
+                optimizer.tell(candidate, float(np.sum((candidate.value - 0.3) ** 2)))
+        np.testing.assert_equal(np.random.get_state(), global_state)
+        return np.array(points)
+
+    first = run(12, global_seed=1)
+    np.testing.assert_array_equal(first, run(12, global_seed=2))
+    assert not np.array_equal(first, run(13, global_seed=1))
+
+
 def test_cma_logs(capsys: tp.Any) -> None:
     opt = registry["CMA"](2, budget=300, num_workers=4)
     [opt.ask() for _ in range(4)]  # pylint: disable=expression-not-assigned
