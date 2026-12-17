@@ -16,7 +16,9 @@ runs:
         rm -rf venv && python3 -m venv venv
         . venv/bin/activate
         pip install --progress-bar off -U pip setuptools==78.1.1
-        ( unset GITHUB_REF ; pip install --progress-bar off IOHexperimenter>=0.2.9.2 )
+        # IOHexperimenter 0.2.x has no wheels for recent Pythons and its sources miss <cstdint>,
+        # which newer compilers (e.g. the ubuntu-26.04 image of the 8-core-ubuntu runner) require.
+        ( unset GITHUB_REF ; CPPFLAGS="-include cstdint" pip install --progress-bar off IOHexperimenter>=0.2.9.2 )
         pip install --progress-bar off -e .[all]
         #pip install --progress-bar off --use-deprecated=legacy-resolver -e .[all]
         pip install --progress-bar off -U matplotlib==3.9.0 pyomo==6.10.0
