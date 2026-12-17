@@ -957,7 +957,8 @@ class FightPlotter:
         complete_runs_only: bool
             if we want a plot with only algorithms which have run on all settings
         """
-        all_optimizers = list(df.unique("optimizer_name"))  # optimizers for which no run exists are not shown
+        # optimizers for which no run exists are not shown
+        all_optimizers: tp.List[str] = list(df.unique("optimizer_name"))  # type: ignore
         num_rows = min(num_rows, len(all_optimizers))
         # iterate on all sub cases
         victories, total = aggregate_winners(df, categories, all_optimizers)
