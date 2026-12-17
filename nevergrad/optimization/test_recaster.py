@@ -3,6 +3,7 @@
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
+import functools
 import pickle
 import subprocess
 import sys
@@ -125,20 +126,41 @@ def test_recast_optimizer_error() -> None:
         batch.ask()
 
 
-def _simple_multiobjective(x):
-    return [np.sum(x**2), np.sum((x - 1) ** 2)]
+class ReplayableOptimizer(recaster.SequentialRecastOptimizer):
+    """Recast (1+1) evolution strategy, deterministic given its seed so that pickling can replay it"""
+
+    def __init__(
+        self, parametrization: tp.Any, budget: tp.Optional[int] = None, num_workers: int = 1
+    ) -> None:
+        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._seed = -1
+
+    def get_optimization_function(self) -> tp.Callable[[tp.Callable[..., tp.Any]], tp.ArrayLike]:
+        if self._seed == -1:
+            self._seed = self._rng.randint(2**30)
+        return functools.partial(self._optim_function, self._seed, self.dimension)
+
+    @staticmethod
+    def _optim_function(seed: int, dimension: int, func: tp.Callable[..., tp.Any]) -> tp.ArrayLike:
+        rng = np.random.RandomState(seed)
+        best_x = rng.normal(size=dimension)
+        best_loss = func(best_x)
+        while True:
+            x = best_x + 0.3 * rng.normal(size=dimension)
+            loss = func(x)
+            if loss < best_loss:
+                best_x, best_loss = x, loss
 
 
 @pytest.mark.parametrize("after_ask", [False, True])  # type: ignore
 def test_recast_pickle(after_ask: bool) -> None:
     # Do 10 ask/tells and optionally another ask.
-    optimizer = ng.optimizers.PymooNSGA2(parametrization=2, budget=300)
+    optimizer = ReplayableOptimizer(parametrization=2, budget=300)
     optimizer.enable_pickling()
     optimizer.parametrization.random_state.seed(12)
     for _ in range(10):
         x = optimizer.ask()
-        loss = _simple_multiobjective(*x.args, **x.kwargs)
-        optimizer.tell(x, loss)
+        optimizer.tell(x, fake_cost_function(x.value))
     if after_ask:
         x_active = optimizer.ask()
         x_active_2 = pickle.loads(pickle.dumps(x_active))
@@ -147,43 +169,31 @@ def test_recast_pickle(after_ask: bool) -> None:
     # of 60 ask/tells
     optimizer_remade = pickle.loads(pickle.dumps(optimizer))
     optimizer_remade_remade = pickle.loads(pickle.dumps(optimizer_remade))
+    asked: tp.Dict[str, tp.List[np.ndarray]] = {"remade": [], "remade_remade": [], "fresh": []}
     for i in range(50):
         x = x_active if (i == 0 and after_ask) else optimizer_remade.ask()
-        loss = _simple_multiobjective(*x.args, **x.kwargs)
-        optimizer_remade.tell(x, loss)
+        asked["remade"].append(x.value)
+        optimizer_remade.tell(x, fake_cost_function(x.value))
 
     for i in range(50):
         x = x_active_2 if (i == 0 and after_ask) else optimizer_remade_remade.ask()
-        loss = _simple_multiobjective(*x.args, **x.kwargs)
-        optimizer_remade_remade.tell(x, loss)
+        asked["remade_remade"].append(x.value)
+        optimizer_remade_remade.tell(x, fake_cost_function(x.value))
 
     # Do a single optimization with 60 ask/tells
-    optimizer_2 = ng.optimizers.PymooNSGA2(parametrization=2, budget=300)
+    optimizer_2 = ReplayableOptimizer(parametrization=2, budget=300)
     optimizer_2.parametrization.random_state.seed(12)
     for _ in range(60):
         x = optimizer_2.ask()
-        loss = _simple_multiobjective(*x.args, **x.kwargs)
-        optimizer_2.tell(x, loss)
+        asked["fresh"].append(x.value)
+        optimizer_2.tell(x, fake_cost_function(x.value))
 
     # Check the results all agree.
-    assert optimizer_remade.num_ask == 60
-    assert optimizer_remade.num_tell == 60
-    assert optimizer_remade_remade.num_ask == 60
-    assert optimizer_remade_remade.num_tell == 60
-    assert optimizer_2.num_ask == 60
-    assert optimizer_2.num_tell == 60
-
-    pf1 = optimizer_remade.pareto_front()
-    pf2 = optimizer_2.pareto_front()
-    assert len(pf1) == len(pf2)
-    for a_value, b_value in zip([i.value for i in pf1], [i.value for i in pf2]):
-        assert np.allclose(a_value, b_value)
-
-    pf11 = optimizer_remade_remade.pareto_front()
-    pf2 = optimizer_2.pareto_front()
-    assert len(pf11) == len(pf2)
-    for a_value, b_value in zip([i.value for i in pf11], [i.value for i in pf2]):
-        assert np.allclose(a_value, b_value)
+    for opt in (optimizer_remade, optimizer_remade_remade, optimizer_2):
+        assert opt.num_ask == 60
+        assert opt.num_tell == 60
+    np.testing.assert_array_almost_equal(asked["remade"], asked["fresh"][10:])
+    np.testing.assert_array_almost_equal(asked["remade_remade"], asked["fresh"][10:])
 
     # Check that unpickling hasn't caused extra random draws.
     expected_rand = optimizer_2._rng.randint(999999)
@@ -192,6 +202,8 @@ def test_recast_pickle(after_ask: bool) -> None:
 
     with pytest.raises(ValueError, match="you should have asked"):
         pickle.dumps(optimizer_2)
+    for opt in (optimizer, optimizer_remade, optimizer_remade_remade, optimizer_2):
+        opt.close()
 
 
 class EndlessOptimizer(recaster.SequentialRecastOptimizer):
