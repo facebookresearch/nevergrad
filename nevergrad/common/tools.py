@@ -58,7 +58,7 @@ def grouper(iterable: tp.Iterable[tp.Any], n: int, fillvalue: tp.Any = None) -> 
     Example: grouper('ABCDEFG', 3, 'x') --> ABC DEF Gxx"
     """
     args = [iter(iterable)] * n
-    return itertools.zip_longest(*args, fillvalue=fillvalue)
+    return (list(group) for group in itertools.zip_longest(*args, fillvalue=fillvalue))
 
 
 def roundrobin(*iterables: tp.Iterable[tp.Any]) -> tp.Iterator[tp.Any]:
