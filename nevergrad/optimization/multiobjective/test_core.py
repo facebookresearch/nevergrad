@@ -176,5 +176,5 @@ def test_pareto_front_eps_subset() -> None:
         pf.add_to_pareto(param)
     chosen = pf.get_front(size=4, subset="EPS", subset_tentatives=50)
     rng = np.random.RandomState(0)
-    tentatives = [rng.choice(front, 4).tolist() for _ in range(50)]
+    tentatives = [rng.choice(front, 4).tolist() for _ in range(50)]  # type: ignore
     np.testing.assert_almost_equal(eps(chosen), min(eps(t) for t in tentatives))
