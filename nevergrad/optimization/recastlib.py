@@ -340,21 +340,7 @@ class NonObjectOptimizer(base.ConfiguredOptimizer):
 
     # pylint: disable=unused-argument
     def __init__(self, *, method: str = "Nelder-Mead", random_restart: bool = False) -> None:
-        super().__init__(_non_object_optimizer_class(method), locals())
-        self.recast = method not in _EXTERNAL_ASK_TELL_METHODS
-
-
-# methods which now use their library's own ask and tell interface (see externallib.py),
-# still accepted by NonObjectOptimizer for backward compatibility
-_EXTERNAL_ASK_TELL_METHODS = ("CmaFmin2", "SMAC3", "pysot", "negpysot")
-
-
-def _non_object_optimizer_class(method: str) -> tp.Type[base.Optimizer]:
-    if method in _EXTERNAL_ASK_TELL_METHODS:
-        from . import externallib  # pylint: disable=import-outside-toplevel  # externallib imports recastlib
-
-        return externallib.ASK_TELL_METHODS[method]
-    return _NonObjectMinimizeBase
+        super().__init__(_NonObjectMinimizeBase, locals())
 
 
 AX = NonObjectOptimizer(method="AX").set_name("AX", register=True)

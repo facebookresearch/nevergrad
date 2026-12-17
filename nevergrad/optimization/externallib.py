@@ -20,11 +20,13 @@ from nevergrad.parametrization import parameter as p
 from nevergrad.common import errors
 from . import base
 from .base import IntOrParameter
+from .base import registry
 from . import recaster
 from .recastlib import _NonObjectMinimizeBase
 
 
-class _CmaFmin2(base.Optimizer):
+@registry.register
+class CmaFmin2(base.Optimizer):
     """IPOP-CMA-ES through pycma's ask/tell interface, with no thread.
 
     This reproduces what the recast version did with ``cma.fmin(..., sigma0=0.2, restarts=9)``:
@@ -33,17 +35,15 @@ class _CmaFmin2(base.Optimizer):
     random point. In dimension 1, BOBYQA is used instead.
     """
 
+    no_parallelization = True
+
     _KEY = "#cmafmin2#"
 
-    # pylint: disable=unused-argument
     def __init__(
         self,
         parametrization: IntOrParameter,
         budget: tp.Optional[int] = None,
         num_workers: int = 1,
-        *,
-        method: str = "CmaFmin2",
-        random_restart: bool = False,
     ) -> None:
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         self._normalizer = p.helpers.Normalizer(self.parametrization)
@@ -144,22 +144,21 @@ def _never_called(config: tp.Any, seed: int = 0) -> float:
     raise RuntimeError("SMAC3 is used through ask and tell, so it should not call the objective function")
 
 
-class _SMAC3(base.Optimizer):
+@registry.register
+class SMAC3(base.Optimizer):
     """SMAC3 (HyperparameterOptimizationFacade) through its ask/tell interface, with no thread.
 
     As in the previous recast version, the seed is SMAC's default (0) and points told without
     being asked are not passed to SMAC.
     """
 
-    # pylint: disable=unused-argument
+    no_parallelization = True
+
     def __init__(
         self,
         parametrization: IntOrParameter,
         budget: tp.Optional[int] = None,
         num_workers: int = 1,
-        *,
-        method: str = "SMAC3",
-        random_restart: bool = False,
     ) -> None:
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         self._normalizer = p.helpers.Normalizer(self.parametrization)
@@ -226,7 +225,7 @@ class _SMAC3(base.Optimizer):
         self._history.append((values, seed, float(loss)))
 
     def _internal_tell_not_asked(self, candidate: p.Parameter, loss: tp.FloatLoss) -> None:
-        pass  # as for the other NonObjectOptimizer methods: only the bests are updated
+        pass  # as in the previous recast version: only the bests are updated
 
     def _internal_provide_recommendation(self) -> tp.Optional[tp.ArrayLike]:
         if self._smac is None:
@@ -269,22 +268,20 @@ def _pysot_unit_cube_problem(dim: int) -> tp.Any:
     return _PYSOT_PROBLEM_CLASS[0](dim)
 
 
-class _PySOT(base.Optimizer):
+@registry.register
+class pysot(base.Optimizer):  # pylint: disable=invalid-name  # lowercase: registered name
     """pySOT's DYCORS strategy, driven event by event without a POAP controller or thread."""
 
-    # pylint: disable=unused-argument
+    no_parallelization = True
+
     def __init__(
         self,
         parametrization: IntOrParameter,
         budget: tp.Optional[int] = None,
         num_workers: int = 1,
-        *,
-        method: str = "pysot",
-        random_restart: bool = False,
     ) -> None:
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         self._normalizer = p.helpers.Normalizer(self.parametrization)
-        self._negate = method == "negpysot"
         self._strategy: tp.Any = None
         self._np_state: tp.Any = None
         self._records: tp.Dict[str, tp.Any] = {}  # candidate uid -> POAP EvalRecord
@@ -371,50 +368,10 @@ class _PySOT(base.Optimizer):
                 # next proposal before passing the loss to pySOT, so that each point was chosen
                 # without knowing the loss of the previous one. This is kept so that results do not change.
                 self._next_proposal = self._propose()
-            record.complete(-float(loss) if self._negate else float(loss))
+            record.complete(float(loss))
 
     def _internal_tell_not_asked(self, candidate: p.Parameter, loss: tp.FloatLoss) -> None:
-        pass  # as for the other NonObjectOptimizer methods: only the bests are updated
-
-
-ASK_TELL_METHODS: tp.Dict[str, tp.Type[base.Optimizer]] = {
-    "CmaFmin2": _CmaFmin2,
-    "SMAC3": _SMAC3,
-    "pysot": _PySOT,
-    "negpysot": _PySOT,
-}
-
-
-class ExternalAskTellOptimizer(base.ConfiguredOptimizer):
-    """Wrapper over optimizers of external libraries, through the libraries' own ask and tell interface.
-
-    Parameters
-    ----------
-    method: str
-        Name of the method to use among:
-
-        - CmaFmin2: IPOP-CMA-ES from pycma, as run by ``cma.fmin(..., restarts=9)``
-          (BOBYQA in dimension 1)
-        - SMAC3: SMAC3's HyperparameterOptimizationFacade, with SMAC's default seed
-        - pysot: pySOT's DYCORS strategy (negpysot maximizes instead)
-
-    Note
-    ----
-    These optimizers do not support asking several candidates in a row
-    """
-
-    no_parallelization = True
-
-    # pylint: disable=unused-argument
-    def __init__(self, *, method: str) -> None:
-        if method not in ASK_TELL_METHODS:
-            raise ValueError(f"Unknown method {method!r}, expected one of {sorted(ASK_TELL_METHODS)}")
-        super().__init__(ASK_TELL_METHODS[method], locals())
-
-
-CmaFmin2 = ExternalAskTellOptimizer(method="CmaFmin2").set_name("CmaFmin2", register=True)
-SMAC3 = ExternalAskTellOptimizer(method="SMAC3").set_name("SMAC3", register=True)
-pysot = ExternalAskTellOptimizer(method="pysot").set_name("pysot", register=True)
+        pass  # as in the previous recast version: only the bests are updated
 
 
 _PYMOO_ALGORITHMS = {
