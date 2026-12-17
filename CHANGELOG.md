@@ -4,6 +4,7 @@
 
 - Optimizers have a `close()` method and can be used as context managers. For optimizers wrapping libraries which call the objective function themselves (eg: scipy), this stops their background thread. Such threads are also stopped once the budget is spent, so scripts no longer hang at exit after `minimize`.
 - Require Python 3.11 or later: Python 3.9 and 3.10 have reached end of life, and CI only runs Python 3.11.
+- `CmaFmin2` now follows the optimizer's seed: pycma's sampling and the restart points use a random state drawn from the parametrization's, and pycma no longer reseeds numpy's global random state from the clock. With an unbounded parametrization, it no longer raises `ValueError` once its 10 runs finish before the budget is spent.
 
 ## v0.11.0 (2023-07-25)
 - additional benchmarks
