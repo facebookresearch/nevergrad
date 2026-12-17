@@ -6,9 +6,24 @@
 import numpy as np
 import nevergrad.common.typing as tp
 import time
+from nevergrad.parametrization import parameter as ngp
 from . import utils
 from .base import registry
 from . import callbacks
+
+
+def _metamodel_random_state(random_state: tp.Optional[np.random.RandomState]) -> np.random.RandomState:
+    """Random state for the metamodel's own randomness (model fitting, inner optimizer).
+
+    Its seed is drawn from a copy of the caller's random state, so the caller's random state is not
+    advanced: calling learn_on_k_best (e.g. in a recommendation) does not change the next asks.
+    Without a random state, numpy's global one is used, as before.
+    """
+    if random_state is None:
+        return np.random.RandomState(np.random.randint(2**32, dtype=np.uint32))
+    copy = np.random.RandomState()
+    copy.set_state(random_state.get_state())
+    return np.random.RandomState(copy.randint(2**32, dtype=np.uint32))
 
 
 class MetaModelFailure(ValueError):
@@ -22,20 +37,28 @@ def learn_on_k_best(
     degree: int = 2,
     shape: tp.Any = None,
     para: tp.Any = None,
+    random_state: tp.Optional[np.random.RandomState] = None,
 ) -> tp.ArrayLike:
     """Approximate optimum learnt from the k best.
 
     Parameters
     ----------
     archive: utils.Archive[utils.Value]
+    random_state: optional np.random.RandomState
+        random state of the calling optimizer, by default the one of para if provided,
+        else numpy's global random state. It is not advanced: the randomness of the metamodel
+        comes from a seed drawn from a copy of it (see _metamodel_random_state).
     """
+    if random_state is None and para is not None:
+        random_state = para.random_state
+    rng = _metamodel_random_state(random_state)
     # print("learn_on_k_best", k, algorithm, flush=True)
     items = list(archive.items_as_arrays())
     dimension = len(items[0][0])
     if algorithm == "image":
         k = len(archive) // 6
     if algorithm == "voxelize":
-        k = int(np.random.randint(len(archive) // 6))
+        k = int(rng.randint(len(archive) // 6))
         if k < 2:
             k = 2
     # Select the k best.
@@ -73,8 +96,10 @@ def learn_on_k_best(
                 outputs += [[values]]
         from sklearn.neural_network import MLPRegressor
 
-        nw = np.random.choice([16, 64, 256])
-        model = MLPRegressor(hidden_layer_sizes=(nw, nw), solver="adam", max_fun=15000, max_iter=200)
+        nw = rng.choice([16, 64, 256])
+        model = MLPRegressor(
+            hidden_layer_sizes=(nw, nw), solver="adam", max_fun=15000, max_iter=200, random_state=rng
+        )
         # print("learning on ", len(inputs), " and ", len(outputs))
         # print("dim input = ", len(inputs[0]), inputs[np.random.randint(len(inputs))])
         inputs = np.array(inputs)  # type: ignore
@@ -117,7 +142,7 @@ def learn_on_k_best(
     if algorithm == "neural":
         from sklearn.neural_network import MLPRegressor
 
-        model = MLPRegressor(hidden_layer_sizes=(16, 16), solver="lbfgs")
+        model = MLPRegressor(hidden_layer_sizes=(16, 16), solver="lbfgs", random_state=rng)
     elif algorithm in ["image"]:
         from sklearn.svm import SVR
         import scipy.ndimage as ndimage
@@ -146,7 +171,7 @@ def learn_on_k_best(
     elif algorithm == "rf":
         from sklearn.ensemble import RandomForestRegressor
 
-        model = RandomForestRegressor()
+        model = RandomForestRegressor(random_state=rng)
     else:
         assert algorithm == "quad", f"Metamodelling algorithm {algorithm} not recognized."
         # We need SKLearn.
@@ -155,6 +180,9 @@ def learn_on_k_best(
         # Fit a linear model.
         model = LinearRegression()
 
+    if getattr(model, "random_state", 0) is None:
+        # SVR has no random_state parameter, but sklearn still draws an (unused) libsvm seed from it
+        model.random_state = rng
     model.fit(X2, y)
     # Check model quality.
     model_outputs = model.predict(X2)
@@ -180,10 +208,12 @@ def learn_on_k_best(
         for cls in (
             (Powell, DE) if algorithm != "image" else (DiscreteLenglerOnePlusOne,)
         ):  # Powell excellent here, DE as a backup for thread safety.
-            optimizer = cls(
-                parametrization=para if (para is not None and algorithm == "image") else dimension,
-                budget=45 * dimension + 30,
-            )
+            if para is not None and algorithm == "image":
+                parametrization = para
+            else:
+                parametrization = ngp.Array(shape=(dimension,))
+                parametrization.random_state = rng
+            optimizer = cls(parametrization=parametrization, budget=45 * dimension + 30)
             # limit to 20s at most
             optimizer.register_callback("ask", callbacks.EarlyStopping.timer(20))
             if "image" in algorithm:

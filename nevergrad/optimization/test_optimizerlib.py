@@ -162,7 +162,6 @@ SLOW = [
 
 
 UNSEEDABLE: tp.List[str] = [
-    "MetaModelFmin2",  # the metamodel's inner optimizer uses numpy's global random state
     "NLOPT_GN_CRS2_LM",
     "NLOPT_GN_ISRES",
     "NLOPT_GN_ESCH",
@@ -1157,10 +1156,12 @@ def test_paraportfolio_de() -> None:
 
 
 @pytest.mark.parametrize("bounded", [False, True])  # type: ignore
-def test_cmafmin2_seeding(bounded: bool) -> None:
-    """CmaFmin2 follows the parametrization's seed and leaves numpy's global random state alone"""
+@pytest.mark.parametrize("name", ["CmaFmin2", "MetaModelFmin2", "NeuralMetaModel", "SVMMetaModel", "HSDE"])  # type: ignore
+def test_seeding_without_global_random_state(name: str, bounded: bool) -> None:
+    """These optimizers (including their metamodels) follow the parametrization's seed, leave numpy's
+    global random state alone, and recommending does not change the next asks"""
 
-    def run(seed: int, global_seed: int) -> np.ndarray:
+    def run(seed: int, global_seed: int, recommend: bool = False) -> np.ndarray:
         np.random.seed(global_seed)
         param = ng.p.Array(shape=(3,))
         if bounded:
@@ -1168,16 +1169,20 @@ def test_cmafmin2_seeding(bounded: bool) -> None:
         param.random_state = np.random.RandomState(seed)
         global_state = np.random.get_state()
         points = []
-        with ng.optimizers.CmaFmin2(param, budget=60) as optimizer:
-            for _ in range(60):
+        with registry[name](param, budget=80) as optimizer:
+            for k in range(80):
                 candidate = optimizer.ask()
                 points.append(candidate.value)
                 optimizer.tell(candidate, float(np.sum((candidate.value - 0.3) ** 2)))
+                if recommend and not k % 5:
+                    optimizer.recommend()
+            points.append(optimizer.recommend().value)
         np.testing.assert_equal(np.random.get_state(), global_state)
         return np.array(points)
 
     first = run(12, global_seed=1)
     np.testing.assert_array_equal(first, run(12, global_seed=2))
+    np.testing.assert_array_equal(first, run(12, global_seed=1, recommend=True))
     assert not np.array_equal(first, run(13, global_seed=1))
 
 
