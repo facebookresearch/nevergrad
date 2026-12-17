@@ -162,6 +162,7 @@ SLOW = [
 
 
 UNSEEDABLE: tp.List[str] = [
+    "MetaModelFmin2",  # the metamodel's inner optimizer uses numpy's global random state
     "NLOPT_GN_CRS2_LM",
     "NLOPT_GN_ISRES",
     "NLOPT_GN_ESCH",
@@ -1289,6 +1290,8 @@ def _run_ask_tell_wrapper(name: str, budget: int, pickle_after: tp.Optional[int]
             optimizer.tell(
                 candidate, _simple_multiobjective(x) if multiobjective else float(np.sum((x - 0.3) ** 2))
             )
+    if name != "PymooCMAES":  # pymoo's CMA-ES samples with numpy's global random state
+        assert pickle.dumps(np.random.get_state()) == global_state, "numpy's global random state was used"
     return asked
 
 

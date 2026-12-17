@@ -55,6 +55,7 @@ class CmaFmin2(base.Optimizer):
                 self.parametrization, budget=budget, num_workers=num_workers, method="BOBYQA"
             )
         self._es: tp.Any = None
+        self._cma_rng: tp.Optional[np.random.RandomState] = None  # drawn from self._rng at the first run
         self._run_id = -1  # increased at each (re)start, to ignore late tells from a previous run
         self._irun = 0  # index of the run inside the current IPOP cycle
         self._popsize0 = 0.0
@@ -66,14 +67,17 @@ class CmaFmin2(base.Optimizer):
     def _new_es(self) -> None:
         import cma  # type: ignore  # pylint: disable=import-outside-toplevel
 
+        if self._cma_rng is None:  # as in the recast version, so that results do not change
+            self._cma_rng = np.random.RandomState(self._rng.randint(2**30))
+        rng = self._cma_rng
         if self._x0 is None:
             self._x0 = 0.5 * np.ones(self.dimension) if self._bounded else np.zeros(self.dimension)
         if self._irun > 9:  # all restarts done: cma.fmin returned and was called again from a random point
             self._irun = 0
             self._x0 = (
-                0.5 + self._rng.uniform() * self._rng.uniform(low=-0.5, high=0.5, size=self.dimension)
+                0.5 + rng.uniform() * rng.uniform(low=-0.5, high=0.5, size=self.dimension)
                 if self._bounded
-                else self._rng.randn(self.dimension)
+                else rng.randn(self.dimension)
             )
         options: tp.Dict[str, tp.Any]
         if self._irun:
@@ -82,7 +86,7 @@ class CmaFmin2(base.Optimizer):
             options = dict(self._es.opts)
             options["popsize"] = self._popsize0 * 2**self._irun
         else:
-            options = {"verbose": -9, "seed": np.nan, "randn": self._rng.randn}
+            options = {"verbose": -9, "seed": np.nan, "randn": rng.randn}
             if self._bounded:
                 options["bounds"] = [0.0, 1.0]
         self._es = cma.CMAEvolutionStrategy(self._x0, 0.2, options)
@@ -111,7 +115,8 @@ class CmaFmin2(base.Optimizer):
             if not self._to_ask:
                 self._to_ask = [(x, False) for x in self._es.ask()]
         x, is_mean = self._to_ask.pop(0)
-        data = self._normalizer.backward(np.asarray(x, dtype=float)) if self._bounded else x
+        # float32 as in the recast version, so that results do not change
+        data = self._normalizer.backward(np.asarray(x, dtype=np.float32)) if self._bounded else x
         candidate = self.parametrization.spawn_child().set_standardized_data(data)
         candidate._meta[self._KEY] = (self._run_id, x, is_mean)
         return candidate
