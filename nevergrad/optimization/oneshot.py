@@ -287,7 +287,7 @@ class _SamplingSearch(OneShotOptimizer):
     def sampler(self) -> sequences.Sampler:
         if self._sampler_instance is None:
             budget = None if self.budget is None else self.budget - self.middle_point
-            samplers = {
+            samplers: tp.Dict[str, tp.Callable[..., sequences.Sampler]] = {
                 "Halton": sequences.HaltonSampler,
                 "Hammersley": sequences.HammersleySampler,
                 "LHS": sequences.LHSSampler,
