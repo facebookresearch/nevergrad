@@ -201,8 +201,10 @@ class HypervolumeIndicator:
         return self._multilist
 
     def compute(self, points: tp.Union[tp.List[np.ndarray], np.ndarray]) -> float:
-        points = points - self.reference_point  # type: ignore
-        # TODO: not sure why it would work with lists tough, investigate the ignored typing
+        points = np.asarray(points, dtype=float).reshape(-1, self.dimension) - self.reference_point
+        points = points[np.all(points < 0, axis=1)]
+        if not points.shape[0]:
+            return 0.0
         self.reference_bounds = np.full(self.dimension, -np.inf)
         self._multilist = VectorLinkedList.create_sorted(self.dimension, points)
         hypervolume = self.recursive_hypervolume(self.dimension - 1)

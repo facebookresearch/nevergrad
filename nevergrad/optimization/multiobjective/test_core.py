@@ -12,6 +12,7 @@ import nevergrad as ng
 from .. import base
 from ..optimizerlib import registry
 from . import core
+from .core import HypervolumePareto, ParetoFront
 
 
 def test_hypervolume_pareto_function() -> None:
@@ -149,3 +150,31 @@ def test_doc_multiobjective() -> None:
     assert len(optimizer.pareto_front(2, "hypervolume")) == 2
     assert len(optimizer.pareto_front(2, "random")) == 2
     assert len(optimizer.pareto_front(2, "EPS")) == 2
+
+
+def test_hypervolume_pareto_with_point_beyond_upper_bounds() -> None:
+    hvol = HypervolumePareto(upper_bounds=np.array([1.0, 1.0, 1.0]))
+    for losses in [[0.5, 0.1, 1.2], [0.2, 0.3, 0.4]]:
+        param = ng.p.Scalar()
+        param._losses = np.array(losses)
+        loss = hvol.add(param)
+    np.testing.assert_almost_equal(loss, -0.8 * 0.7 * 0.6)
+
+
+def test_pareto_front_eps_subset() -> None:
+    front = []
+    for a in np.linspace(0, 1, 21):
+        param = ng.p.Scalar()
+        param._losses = np.array([a, 1 - a])
+        front.append(param)
+
+    def eps(subset: tp.List[ng.p.Parameter]) -> float:
+        return max(min(max(s.losses - v.losses) for s in subset) for v in front)
+
+    pf = ParetoFront(seed=0)
+    for param in front:
+        pf.add_to_pareto(param)
+    chosen = pf.get_front(size=4, subset="EPS", subset_tentatives=50)
+    rng = np.random.RandomState(0)
+    tentatives = [rng.choice(front, 4).tolist() for _ in range(50)]  # type: ignore
+    np.testing.assert_almost_equal(eps(chosen), min(eps(t) for t in tentatives))
