@@ -67,6 +67,8 @@ class HypervolumePareto:
         # the hypervolume of the current PF if we are using hypervolume, otherwise 0.
         self._best_volume = -float("Inf")
         self._hypervolume: tp.Optional[HypervolumeIndicator] = None
+        # hypervolume of the points in self._pf.get_raw(), or None if it needs to be recomputed
+        self._raw_volume: tp.Optional[float] = None
         self._pareto_needs_filtering = False
         self._no_hypervolume = no_hypervolume
         self._pf = ParetoFront(seed=seed, no_hypervolume=no_hypervolume)
@@ -110,6 +112,7 @@ class HypervolumePareto:
                 return float("inf")  # Avoid uniformly worst points
             self._upper_bounds = np.maximum(self._upper_bounds, losses)
             self._pf.add_to_pareto(parameter)
+            self._raw_volume = None
             return 0.0
         # get rid of points over the upper bounds
         if (losses - self._upper_bounds > 0).any():
@@ -118,6 +121,7 @@ class HypervolumePareto:
                 self._best_volume = loss
             if self._best_volume < 0:
                 self._pf.add_to_pareto(parameter)
+                self._raw_volume = None
             return -loss
         if self._no_hypervolume:
             self._pf.add_to_pareto(parameter)
@@ -128,11 +132,12 @@ class HypervolumePareto:
         if self._hypervolume is None:
             self._hypervolume = HypervolumeIndicator(self._upper_bounds)
             self._pf._hypervolume = self._hypervolume
-        new_volume = self._hypervolume.compute([pa.losses for pa in self._pf.get_raw()] + [losses])
+        new_volume = self._volume_with(losses)
         if new_volume > self._best_volume:
             # This point is good! Let us give him a great mono-fitness value.
             self._best_volume = new_volume
             self._pf.add_to_pareto(parameter)
+            self._raw_volume = new_volume
             return -new_volume
         else:
             # This point is not on the front
@@ -146,6 +151,24 @@ class HypervolumePareto:
                     distance_to_pareto = min(distance_to_pareto, min(losses - stored_losses))
             assert distance_to_pareto >= 0
             return 0.0 if self._no_hypervolume else -new_volume + distance_to_pareto
+
+    def _volume_with(self, losses: np.ndarray) -> float:
+        """Hypervolume of the points in self._pf.get_raw() together with losses, computed as the
+        cached volume of the raw points plus the exclusive contribution of losses
+        """
+        assert self._hypervolume is not None
+        raw = np.array([pa.losses for pa in self._pf.get_raw()], dtype=float).reshape(-1, losses.size)
+        if self._raw_volume is None:
+            self._raw_volume = self._hypervolume.compute(raw)
+        if (raw <= losses).all(axis=1).any():
+            return self._raw_volume  # losses is weakly dominated, it does not add any volume
+        # the volume dominated by losses but not by the raw points is the volume of the box between
+        # losses and the reference, minus the hypervolume of the raw points limited to that box
+        reference = self._hypervolume.reference_point
+        limited = np.maximum(raw, losses)
+        limited = _non_dominated(limited[(limited < reference).all(axis=1)])
+        box = float(np.prod(reference - losses))
+        return self._raw_volume + box - (self._hypervolume.compute(limited) if limited.size else 0.0)
 
     def pareto_front(
         self, size: tp.Optional[int] = None, subset: str = "random", subset_tentatives: int = 12
@@ -173,6 +196,14 @@ class HypervolumePareto:
 
     def get_min_losses(self) -> np.ndarray:
         return np.min([p.losses for p in self._pf.get_raw()], axis=0)
+
+
+def _non_dominated(points: np.ndarray) -> np.ndarray:
+    """Unique points of the array which are not weakly dominated by another one"""
+    points = np.unique(points, axis=0)
+    dominates = np.asarray((points[:, None] <= points[None]).all(axis=2))
+    np.fill_diagonal(dominates, False)
+    return points[~dominates.any(axis=0)]
 
 
 class ParetoFront:

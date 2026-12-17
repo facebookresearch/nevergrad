@@ -178,3 +178,31 @@ def test_pareto_front_eps_subset() -> None:
     rng = np.random.RandomState(0)
     tentatives = [rng.choice(front, 4).tolist() for _ in range(50)]  # type: ignore
     np.testing.assert_almost_equal(eps(chosen), min(eps(t) for t in tentatives))
+
+
+@pytest.mark.parametrize("auto_bound", [False, True])  # type: ignore
+@pytest.mark.parametrize("num_objectives", [2, 3, 4, 5])  # type: ignore
+def test_hypervolume_pareto_incremental_volume(num_objectives: int, auto_bound: bool) -> None:
+    rng = np.random.RandomState(num_objectives)
+    kwargs: tp.Dict[str, tp.Any] = (
+        {"auto_bound": 5} if auto_bound else {"upper_bounds": np.ones(num_objectives)}
+    )
+    for _ in range(20):
+        # values on a coarse grid give ties and duplicates, values above 1 go beyond the upper bounds
+        grid = rng.choice([4, 10, 1000])
+        losses_list = np.round(rng.uniform(0, 1.2, size=(30, num_objectives)) * grid) / grid
+        hvol = HypervolumePareto(**kwargs)
+        for losses in losses_list:
+            raw = np.array([pa.losses for pa in hvol._pf.get_raw()]).reshape(-1, num_objectives)
+            best_volume = hvol.best_volume
+            param = ng.p.Scalar()
+            param._losses = losses
+            loss = hvol.add(param)
+            if hvol._raw_volume is None:
+                continue
+            assert hvol._hypervolume is not None
+            new_raw = [pa.losses for pa in hvol._pf.get_raw()]
+            np.testing.assert_allclose(hvol._raw_volume, hvol._hypervolume.compute(new_raw), rtol=1e-12)
+            if len(new_raw) > len(raw) and best_volume >= 0:  # added while a point within bounds exists
+                assert not (raw <= losses).all(axis=1).any(), "A weakly dominated point was added"
+                assert loss == -hvol._raw_volume
