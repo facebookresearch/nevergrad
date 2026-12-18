@@ -31,7 +31,7 @@ class BaseChoice(container.Container):
         # unroll iterables (includig Tuple instances or integers)
         lchoices = list(choices if not isinstance(choices, int) else range(choices))
         if not lchoices:
-            raise ValueError("{self._class__.__name__} received an empty list of options.")
+            raise ValueError(f"{self.__class__.__name__} received an empty list of options.")
         super().__init__(choices=container.Tuple(*lchoices), **kwargs)
 
     def __len__(self) -> int:
