@@ -142,12 +142,15 @@ class OrderedSet(tp.MutableSet[X]):
         self._global_index += 1
 
     def popright(self) -> X:
+        if not self._data:
+            raise KeyError("popright from an empty OrderedSet")
         key = next(reversed(self._data))
         self.discard(key)
         return key
 
     def discard(self, key: X) -> None:
-        del self._data[key]
+        # Like set.discard: silently do nothing if key is not present.
+        self._data.pop(key, None)
 
     def __contains__(self, key: tp.Any) -> bool:
         return key in self._data

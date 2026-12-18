@@ -6,6 +6,7 @@
 import os
 import typing as tp
 import numpy as np
+import pytest
 from . import tools
 from . import testing
 
@@ -64,6 +65,18 @@ def test_mutable_set() -> None:
     intersect = {5, 6} | s
     assert isinstance(intersect, tools.OrderedSet)
     assert tuple(intersect) == (1, 2, 3, 5, 6)  # same behavior, always appended to the end
+    #
+    # discard of a missing element is a silent no-op, like set.discard
+    s.discard(99)
+    assert tuple(s) == (1, 2, 3)
+    s.discard(2)
+    assert tuple(s) == (1, 3)
+    # popping from an empty set raises KeyError, like set.pop
+    empty: tools.OrderedSet[int] = tools.OrderedSet()
+    with pytest.raises(KeyError):
+        empty.pop()
+    with pytest.raises(KeyError):
+        empty.popright()
 
 
 def test_set_env() -> None:
