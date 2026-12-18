@@ -373,6 +373,11 @@ def test_ordered_choice_weird_values() -> None:
     assert choice.value == np.inf
 
 
+def test_choice_without_options() -> None:
+    with pytest.raises(ValueError, match="^Choice received an empty list of options"):
+        par.Choice([])
+
+
 def test_choice_repetitions() -> None:
     choice = par.Choice([0, 1, 2, 3], repetitions=2)
     choice.random_state.seed(12)
