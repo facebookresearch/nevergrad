@@ -76,6 +76,8 @@ def test_base_example() -> None:
 
     recommendation = optimizer.provide_recommendation()
     print(recommendation.value)
+    recommended_loss = square(*recommendation.args, **recommendation.kwargs)
+    print(recommended_loss)
     # DOC_BASE_4
     import nevergrad as ng
 
