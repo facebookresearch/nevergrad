@@ -2038,6 +2038,14 @@ class Portfolio(base.Optimizer):
             self._warmup_budget = int(cfg.warmup_ratio * budget)  # type: ignore
         self.num_times = [0] * num
 
+    def _set_members(self, optims: tp.List[base.Optimizer], num_workers: int) -> None:
+        """Replaces the default portfolio with initialized optimizers, which share the parametrization."""
+        for opt in optims[2:]:  # make sure initializations differ
+            inner = opt._optimizer if isinstance(opt, _Rescaled) else opt
+            inner.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
+        config = ConfPortfolio(optimizers=optims)
+        Portfolio.__init__(self, self.parametrization, self.budget, num_workers, config)
+
     def _internal_ask_candidate(self) -> p.Parameter:
         # optimizer selection if budget is over
         if self._warmup_budget is not None:
@@ -2370,8 +2378,8 @@ RFMetaModelTwoPointsDE = ParametrizedMetaModel(algorithm="rf", multivariate_opti
 )
 
 
-def rescaled(n: int, o: tp.Any):
-    return Rescaled(base_optimizer=o, scale=1.0 / np.exp(np.log(n) * np.random.rand()))  # type: ignore
+def rescaled(n: int, o: tp.Any, rng: np.random.RandomState):
+    return Rescaled(base_optimizer=o, scale=1.0 / np.exp(np.log(n) * rng.rand()))  # type: ignore
 
 
 @registry.register
@@ -2384,13 +2392,10 @@ class MultiBFGSPlus(Portfolio):
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         optims: tp.List[base.Optimizer] = []
         optims += [
-            rescaled(num_workers, BFGS)(self.parametrization, num_workers=1) for _ in range(num_workers)
+            rescaled(num_workers, BFGS, self._rng)(self.parametrization, num_workers=1)
+            for _ in range(num_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2405,13 +2410,10 @@ class LogMultiBFGSPlus(Portfolio):
             num_workers = int(max(num_workers, 1 + np.log(budget)))
         optims: tp.List[base.Optimizer] = []
         optims += [
-            rescaled(num_workers, BFGS)(self.parametrization, num_workers=1) for _ in range(num_workers)
+            rescaled(num_workers, BFGS, self._rng)(self.parametrization, num_workers=1)
+            for _ in range(num_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2426,13 +2428,10 @@ class SqrtMultiBFGSPlus(Portfolio):
             num_workers = int(max(num_workers, 1 + np.sqrt(budget)))
         optims: tp.List[base.Optimizer] = []
         optims += [
-            rescaled(num_workers, BFGS)(self.parametrization, num_workers=1) for _ in range(num_workers)
+            rescaled(num_workers, BFGS, self._rng)(self.parametrization, num_workers=1)
+            for _ in range(num_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2443,13 +2442,10 @@ class MultiCobylaPlus(Portfolio):
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         optims: tp.List[base.Optimizer] = []
         optims += [
-            rescaled(num_workers, Cobyla)(self.parametrization, num_workers=1) for _ in range(num_workers)
+            rescaled(num_workers, Cobyla, self._rng)(self.parametrization, num_workers=1)
+            for _ in range(num_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2462,13 +2458,10 @@ class MultiSQPPlus(Portfolio):
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         optims: tp.List[base.Optimizer] = []
         optims += [
-            rescaled(num_workers, SQP)(self.parametrization, num_workers=1) for _ in range(num_workers)
+            rescaled(num_workers, SQP, self._rng)(self.parametrization, num_workers=1)
+            for _ in range(num_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2484,14 +2477,10 @@ class BFGSCMAPlus(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [
-            rescaled(num_workers, BFGS)(self.parametrization, num_workers=1)
+            rescaled(num_workers, BFGS, self._rng)(self.parametrization, num_workers=1)
             for _ in range(num_workers - cma_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2509,14 +2498,10 @@ class LogBFGSCMAPlus(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [
-            rescaled(num_workers, BFGS)(self.parametrization, num_workers=1)
+            rescaled(num_workers, BFGS, self._rng)(self.parametrization, num_workers=1)
             for _ in range(num_workers - cma_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2534,14 +2519,10 @@ class SqrtBFGSCMAPlus(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [
-            rescaled(num_workers, BFGS)(self.parametrization, num_workers=1)
+            rescaled(num_workers, BFGS, self._rng)(self.parametrization, num_workers=1)
             for _ in range(num_workers - cma_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2557,14 +2538,10 @@ class SQPCMAPlus(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [
-            rescaled(num_workers, SQP)(self.parametrization, num_workers=1)
+            rescaled(num_workers, SQP, self._rng)(self.parametrization, num_workers=1)
             for _ in range(num_workers - cma_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2582,14 +2559,10 @@ class LogSQPCMAPlus(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [
-            rescaled(num_workers, SQP)(self.parametrization, num_workers=1)
+            rescaled(num_workers, SQP, self._rng)(self.parametrization, num_workers=1)
             for _ in range(num_workers - cma_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2607,14 +2580,10 @@ class SqrtSQPCMAPlus(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [
-            rescaled(num_workers, SQP)(self.parametrization, num_workers=1)
+            rescaled(num_workers, SQP, self._rng)(self.parametrization, num_workers=1)
             for _ in range(num_workers - cma_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2627,11 +2596,7 @@ class MultiBFGS(Portfolio):
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         optims: tp.List[base.Optimizer] = []
         optims += [RBFGS(self.parametrization, num_workers=1) for _ in range(num_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2646,11 +2611,7 @@ class LogMultiBFGS(Portfolio):
             num_workers = int(max(num_workers, 1 + np.log(budget)))
         optims: tp.List[base.Optimizer] = []
         optims += [BFGS(self.parametrization, num_workers=1) for _ in range(num_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2665,11 +2626,7 @@ class SqrtMultiBFGS(Portfolio):
             num_workers = int(max(num_workers, 1 + np.sqrt(budget)))
         optims: tp.List[base.Optimizer] = []
         optims += [BFGS(self.parametrization, num_workers=1) for _ in range(num_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2682,11 +2639,7 @@ class MultiCobyla(Portfolio):
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         optims: tp.List[base.Optimizer] = []
         optims += [Cobyla(self.parametrization, num_workers=1) for _ in range(num_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2700,11 +2653,7 @@ class ForceMultiCobyla(Portfolio):
         optims: tp.List[base.Optimizer] = []
         force_num_workers = max(num_workers, int(np.sqrt(budget))) if budget is not None else num_workers
         optims += [Cobyla(self.parametrization, num_workers=1) for _ in range(force_num_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2717,11 +2666,7 @@ class MultiSQP(Portfolio):
         super().__init__(parametrization, budget=budget, num_workers=num_workers)
         optims: tp.List[base.Optimizer] = []
         optims += [SQP(self.parametrization, num_workers=1) for _ in range(num_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2737,11 +2682,7 @@ class BFGSCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [BFGS(self.parametrization, num_workers=1) for _ in range(num_workers - cma_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2759,11 +2700,7 @@ class LogBFGSCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [BFGS(self.parametrization, num_workers=1) for _ in range(num_workers - cma_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2781,11 +2718,7 @@ class SqrtBFGSCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [BFGS(self.parametrization, num_workers=1) for _ in range(num_workers - cma_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2801,11 +2734,7 @@ class SQPCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [SQP(self.parametrization, num_workers=1) for _ in range(num_workers - cma_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2823,11 +2752,7 @@ class LogSQPCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [SQP(self.parametrization, num_workers=1) for _ in range(num_workers - cma_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2845,11 +2770,7 @@ class SqrtSQPCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [SQP(self.parametrization, num_workers=1) for _ in range(num_workers - cma_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2866,11 +2787,7 @@ class FSQPCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [SQP(self.parametrization, num_workers=1) for _ in range(num_workers - cma_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2887,11 +2804,7 @@ class F2SQPCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [SQP(self.parametrization, num_workers=1) for _ in range(num_workers - cma_workers)]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
@@ -2908,16 +2821,12 @@ class F3SQPCMA(Portfolio):
             MetaCMA(self.parametrization, budget=budget, num_workers=cma_workers)
         ]
         optims += [
-            Rescaled(base_optimizer=SQP, scale=max(0.01, np.exp(-1.0 / np.random.rand())))(
+            Rescaled(base_optimizer=SQP, scale=max(0.01, np.exp(-1.0 / self._rng.rand())))(
                 self.parametrization, num_workers=1
             )
             for _ in range(num_workers - cma_workers)
         ]
-        for opt in optims[2:]:  # make sure initializations differ
-            opt.initial_guess = self._rng.normal(0, 1, self.dimension)  # type: ignore
-        self.optims.clear()
-        self.optims.extend(optims)
-        super().__init__(parametrization, budget=budget, num_workers=num_workers)
+        self._set_members(optims, num_workers)
 
 
 @registry.register
