@@ -426,6 +426,16 @@ def test_array_column_bounds(method: str) -> None:
     assert restored.dimension == 6
 
 
+@pytest.mark.parametrize("method", ["arctan", "tanh", "clipping", "bouncing", "constraint"])  # type: ignore
+@pytest.mark.parametrize("init", [[0.0, 2.0], [2.0, 5.0], [1e-17, 2.0]])  # type: ignore
+def test_set_bounds_with_value_on_bound(method: str, init: tp.List[float]) -> None:
+    if method in ("arctan", "tanh"):  # the bounds map to infinity, the value could never move
+        with pytest.raises(errors.NevergradValueError, match="on a bound"):
+            par.Array(init=init).set_bounds(0, 5, method=method)
+    else:
+        np.testing.assert_array_equal(par.Array(init=init).set_bounds(0, 5, method=method).value, init)
+
+
 @pytest.mark.parametrize("method", ["clipping", "tanh", "constraint", "bouncing"])  # type: ignore
 # @pytest.mark.parametrize("method", ["clipping", "arctan", "tanh", "constraint", "bouncing"])  # type: ignore
 @pytest.mark.parametrize("exponent", [2.0, None])  # type: ignore
