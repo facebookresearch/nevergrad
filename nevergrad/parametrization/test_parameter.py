@@ -331,6 +331,24 @@ def test_log() -> None:
     np.testing.assert_almost_equal(log.value, 0.09992, decimal=5)
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"init": -1.0},
+        {"init": 0.0},
+        {"init": 1.0, "lower": 0.0},
+        {"init": 1.0, "lower": -1.0},
+        {"init": 1.0, "upper": -5.0},
+        {"lower": -1.0, "upper": 1.0},
+        {"lower": 0.0, "upper": 10.0},
+        {"lower": float("nan"), "upper": 1.0},
+    ],
+)
+def test_log_with_non_positive_value(kwargs: tp.Dict[str, float]) -> None:
+    with pytest.raises(errors.NevergradValueError, match="Log only handles strictly positive values"):
+        par.Log(**kwargs)
+
+
 def test_bounded_scalar() -> None:
     scalar = par.Scalar(lower=0.0, upper=0.6)
     np.testing.assert_almost_equal(scalar.sigma.value, 0.1)

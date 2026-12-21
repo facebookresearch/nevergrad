@@ -510,6 +510,11 @@ class Log(Scalar):
         upper: tp.Optional[float] = None,
         mutable_sigma: bool = False,
     ) -> None:
+        for name, value in (("init", init), ("lower", lower), ("upper", upper)):
+            if value is not None and not value > 0:
+                raise errors.NevergradValueError(
+                    f"Log only handles strictly positive values, but {name} is {value}."
+                )
         no_init = init is None
         bounded = all(a is not None for a in (lower, upper))
         if bounded:
