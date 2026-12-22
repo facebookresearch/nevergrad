@@ -261,8 +261,8 @@ class Data(core.Parameter):
         if exponent is not None:
             from . import _datalayers
 
-            if exponent <= 0.0:
-                raise ValueError("Only exponents strictly higher than 0.0 are allowed")
+            if exponent <= 0.0 or exponent == 1.0:
+                raise ValueError("Only exponents strictly higher than 0.0 and different from 1.0 are allowed")
             value = self.value
             layer = _datalayers.Exponent(base=exponent)
             layer._LEGACY = True
