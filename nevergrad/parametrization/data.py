@@ -222,6 +222,7 @@ class Data(core.Parameter):
             )
             if method in ("arctan", "tanh"):
                 low, up = layer.bounds
+                assert low is not None and up is not None  # Bound rejects partial bounds for these methods
                 # relative distance to the middle of the bounds, 1 on a bound. Values within rounding
                 # distance of a bound also map to infinity. Values outside the bounds are handled below.
                 distance = np.abs((value - (up / 2 + low / 2)) / (up / 2 - low / 2))
