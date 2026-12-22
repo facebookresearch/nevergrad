@@ -23,7 +23,7 @@ def default_congruence(x: tp.Any) -> tp.Any:
     return x
 
 
-def _tabu_key(x: tp.Any) -> tp.Hashable:
+def _tabu_key(x: tp.Any) -> tp.Any:
     """Converts a (possibly nested) value into a hashable key for the tabu list"""
     if isinstance(x, np.ndarray):
         return (x.shape, x.dtype.str, hash(x.tobytes()))
