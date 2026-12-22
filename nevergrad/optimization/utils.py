@@ -76,20 +76,20 @@ class MultiValue:
         y: float
             the new evaluation
         """
-        if y > 1e10:
-            y = 1e10
-        elif y < -1e10:
-            y = -1e10
         self._minimum = min(self._minimum, y)
+        # Weight both moments before adding to avoid overflowing the intermediate sums.
         ratio = self.count / (self.count + 1)
-        self.mean = ratio * self.mean + (y / float(self.count + 1))
-        self.square = (self.count * self.square + y * y) / float(self.count + 1)
+        contribution = y / (self.count + 1)
+        self.mean = ratio * self.mean + contribution
+        self.square = ratio * self.square + y * contribution
         self.count += 1
-        try:
-            self.square = max(self.square, self.mean**2)
+        mean_squared = self.mean * self.mean
+        self.square = max(self.square, mean_squared)
+        if math.isfinite(self.square):
             factor = math.sqrt(float(self.count) / float(self.count - 1.0))
-            self.variance = factor * (self.square - self.mean**2)
-        except OverflowError:
+            self.variance = factor * (self.square - mean_squared)
+        else:
+            # Keep the variance fallback when the second moment cannot be represented.
             self.variance = 1e10
 
     def as_array(self, reference: p.Parameter) -> np.ndarray:
