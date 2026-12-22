@@ -456,3 +456,18 @@ def test_random_state_initialization() -> None:
     param = par.Dict(x=par.Choice(4), y=par.Choice(10))
     param.value  # pylint: disable=pointless-statement
     assert param["x"].random_state is param["y"].random_state
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: par.Scalar(init=3.0).set_mutation(exponent=1.0),
+        lambda: par.Array(init=[2.0, 5.0]).set_mutation(exponent=1),
+        lambda: par.Log(init=2.0, exponent=1.0),
+        lambda: par.Log(init=2.0, lower=1.0, upper=10.0, exponent=1.0),
+    ],
+)
+def test_exponent_one_raises(make: tp.Callable[[], par.Parameter]) -> None:
+    # 1 ** x is always 1, so the value would be frozen at 1.0 whatever the mutation
+    with pytest.raises(ValueError, match="different from 1"):
+        make()
