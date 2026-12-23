@@ -94,6 +94,41 @@ def test_bound_estimation() -> None:
     assert param.bounds == (-35, 65)  # type: ignore
 
 
+@testing.parametrized(
+    negative=(-ng.p.Scalar(lower=1, upper=5), -5, -1),
+    subtracted=(10 + -2 * ng.p.Scalar(lower=1, upper=5), 0, 8),
+    twice_negative=(-(3 + -ng.p.Scalar(lower=1, upper=5)), -2, 2),
+    inverse=(20 / ng.p.Scalar(lower=1, upper=5), 4, 20),
+    small_base=(16 * 0.5 ** ng.p.Scalar(lower=0, upper=3), 2, 16),
+    negative_exponent=(2 ** -ng.p.Scalar(lower=-3, upper=0), 1, 8),
+    lower_only=(-ng.p.Scalar(init=3, lower=1), None, -1),
+    upper_only=(-ng.p.Scalar(init=3, upper=5), -5, None),
+)
+def test_bound_estimation_decreasing(
+    param: ng.p.Scalar, lower: tp.Optional[float], upper: tp.Optional[float]
+) -> None:
+    assert param.bounds == (lower, upper)  # type: ignore
+    # int casting relies on the bounds
+    expected = round(param.value)
+    param.random_state.seed(12)
+    param.set_integer_casting()
+    assert param.value == expected
+    values = {param.sample().value for _ in range(200)}
+    assert len(values) > 3
+    assert min(values) >= (-np.inf if lower is None else lower)
+    assert max(values) <= (np.inf if upper is None else upper)
+
+
+def test_bound_estimation_mixed_signs() -> None:
+    signs = np.array([1, -1])
+    param = ng.p.Array(shape=(2,), lower=1, upper=5) * signs
+    np.testing.assert_array_equal(param.bounds, [[1, -5], [5, -1]])
+    param = ng.p.Array(init=[3, 3], lower=1) * signs
+    assert param.bounds == (None, None)
+    param.set_integer_casting()
+    np.testing.assert_array_equal(param.value, [3, -3])
+
+
 def test_softmax_layer() -> None:
     param = ng.p.Array(shape=(4, 3))
     param.random_state.seed(12)
