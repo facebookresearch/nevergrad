@@ -183,6 +183,31 @@ def test_optimization_logger(caplog) -> None:
     )
 
 
+def test_optimization_logger_interval(caplog) -> None:
+    logger = logging.getLogger(__name__)
+    optimizer = optimizerlib.OnePlusOne(parametrization=2, budget=25)
+    optimizer.register_callback(
+        "tell",
+        callbacks.OptimizationLogger(
+            logger=logger, log_level=logging.INFO, log_interval_tells=10, log_interval_seconds=3600
+        ),
+    )
+    with caplog.at_level(logging.INFO, logger=__name__):
+        optimizer.minimize(lambda x: float(np.sum(x**2)))
+    logged = [r.getMessage().split(",")[0] for r in caplog.records if r.name == __name__]
+    assert logged == ["After 0", "After 10", "After 20"]
+
+
+def test_optimization_printer_interval(capsys) -> None:
+    optimizer = optimizerlib.OnePlusOne(parametrization=2, budget=25)
+    optimizer.register_callback(
+        "tell", callbacks.OptimizationPrinter(print_interval_tells=10, print_interval_seconds=3600)
+    )
+    optimizer.minimize(lambda x: float(np.sum(x**2)))
+    printed = [line.split(",")[0] for line in capsys.readouterr().out.splitlines()]
+    assert printed == ["After 0", "After 10", "After 20"]
+
+
 def test_optimization_logger_MOO(caplog) -> None:
     instrum = ng.p.Instrumentation(
         None, 2.0, blublu="blublu", array=ng.p.Array(shape=(3, 2)), multiobjective=True
