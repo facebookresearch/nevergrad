@@ -23,6 +23,21 @@ def default_congruence(x: tp.Any) -> tp.Any:
     return x
 
 
+def _tabu_key(x: tp.Any) -> tp.Any:
+    """Converts a (possibly nested) value into a hashable key for the tabu list"""
+    if isinstance(x, np.ndarray):
+        return (x.shape, x.dtype.str, hash(x.tobytes()))
+    if isinstance(x, dict):
+        return frozenset((k, _tabu_key(v)) for k, v in x.items())  # keys may not be sortable
+    if isinstance(x, (list, tuple)):
+        return tuple(_tabu_key(y) for y in x)
+    try:
+        hash(x)
+    except TypeError:
+        return str(x)
+    return (type(x), x)  # 1, 1.0 and True are different values
+
+
 # pylint: disable=too-many-public-methods
 class Parameter(Layered):
     """Class providing the core functionality of a parameter, aka
@@ -290,12 +305,7 @@ class Parameter(Layered):
             return False
         val = self.value
         if not no_tabu and ref is not None and ref.tabu_length > 0 and self.tabu_fails < 30:
-            tabu_val = self.tabu_congruence(val)
-            if isinstance(tabu_val, np.ndarray):
-                tabu_val = hash(tabu_val.tobytes())
-            if isinstance(tabu_val, dict):
-                keys = sorted(list(tabu_val.keys()))
-                tabu_val = str(keys) + str([tabu_val[k] for k in keys])
+            tabu_val = _tabu_key(self.tabu_congruence(val))
             try:
                 if tabu_val in ref.tabu_set:
                     self.tabu_fails += 1
