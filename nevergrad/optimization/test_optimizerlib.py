@@ -1495,3 +1495,10 @@ def test_passive_portfolio_members(name: str) -> None:
     assert {opt.name for opt in members} == expected
     guesses = [opt.initial_guess for opt in members if opt.name != "MetaCMA"]
     assert sum(guess is None for guess in guesses) <= 2, "Initializations should differ"
+
+
+def test_cma_tpa_with_several_workers() -> None:
+    # pycma uses two-point step-size adaptation from dimension 300, which restricts repeated asks
+    optim = optlib.CMAbounded(parametrization=300, budget=100, num_workers=2)
+    optim.parametrization.random_state.seed(12)
+    optim.minimize(_square)  # used to raise "Mean shift samples are expected but missing"
