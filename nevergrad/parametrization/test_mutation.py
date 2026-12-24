@@ -11,8 +11,8 @@ from .data import Array
 
 
 @testing.parametrized(
-    fft=(True, [3, 3, 5, 5]),
-    real=(False, [4, 5, 5, 4]),
+    fft=(True, [3.5, 4.5, 3.5, 4.5]),
+    real=(False, [4, 4, 5, 5]),
 )
 def test_crossover(fft: bool, expected: tp.List[int]) -> None:
     x1 = 4 * np.ones((2, 4))
@@ -32,7 +32,7 @@ def test_ravel_crossover() -> None:
     x2 = co(Array(init=4 * np.ones((2, 4))))
     x2.random_state.seed(12)
     x2.recombine(x1)
-    expected = [[4, 5, 5, 5], [4, 4, 4, 4]]
+    expected = [[4, 4, 4, 4], [4, 5, 5, 5]]
     np.testing.assert_array_equal(x2.value, expected)
 
 
@@ -42,7 +42,7 @@ def test_ravel_crossover_array() -> None:
     a1, a2 = (mutation.RavelCrossover()(Array(init=x)) for x in (x1, x2))
     a1.random_state.seed(12)
     a1.recombine(a2)
-    expected = [[4, 5, 5, 5], [4, 4, 4, 4]]
+    expected = [[4, 4, 4, 4], [4, 5, 5, 5]]
     np.testing.assert_array_equal(a1.value, expected)
 
 
@@ -52,8 +52,36 @@ def test_local_gaussian() -> None:
     x = lg(Array(init=np.array(init)))
     x.random_state.seed(12)
     x.mutate()
-    expected = np.ones((2, 1)).dot([[1, 0, 0, 1]])
+    expected = np.ones((2, 1)).dot([[1, 1, 0, 0]])
     np.testing.assert_array_equal(x.value == init, expected)
+
+
+@testing.parametrized(
+    crossover=(mutation.Crossover(), 4),
+    crossover_size_2=(mutation.Crossover(), 2),
+    ravel=(mutation.RavelCrossover(), 4),
+)
+def test_crossover_reaches_all_elements(crossover: mutation.Crossover, size: int) -> None:
+    x1, x2 = (crossover(Array(init=value * np.ones(size))) for value in (0, 1))
+    x1.random_state.seed(12)
+    taken = np.zeros(size)
+    for _ in range(100):
+        child = x1.spawn_child()
+        child.recombine(x2)
+        taken += child.value
+    np.testing.assert_array_equal(taken > 0, True)
+
+
+@testing.parametrized(part=(2,), full=(4,))
+def test_local_gaussian_reaches_all_elements(size: int) -> None:
+    x = mutation.LocalGaussian(size=size)(Array(init=np.zeros(4)))
+    x.random_state.seed(12)
+    changed = np.zeros(4)
+    for _ in range(100):
+        child = x.spawn_child()
+        child.mutate()
+        changed += child.value != 0
+    np.testing.assert_array_equal(changed > 0, True)
 
 
 def test_choice() -> None:
