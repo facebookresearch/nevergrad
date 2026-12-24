@@ -804,7 +804,13 @@ class _CMA(base.Optimizer):
 
     def _internal_ask_candidate(self) -> p.Parameter:
         if not self._to_be_asked:
-            self._to_be_asked.extend(self.es.ask())
+            es = self.es
+            # With two-point step-size adaptation (pycma's default from dimension 300), only the first
+            # ask after a tell may request more than one point. More are needed if num_workers > 1.
+            if not self._config.fcmaes and es.mean_shift_samples and es.number_of_solutions_asked:
+                self._to_be_asked.extend(es.ask(1))
+            else:
+                self._to_be_asked.extend(es.ask())
         data = self._to_be_asked.popleft()
         parent = self._parents[self.num_ask % len(self._parents)]
         candidate = parent.spawn_child().set_standardized_data(data, reference=self.parametrization)
