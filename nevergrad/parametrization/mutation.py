@@ -211,7 +211,7 @@ def _make_slices(
         if a in axes:
             if s <= 1:
                 raise ValueError("Cannot crossover on axis with size 1")
-            start = rng.randint(s - size)
+            start = rng.randint(s - size + 1)
             slices.append(slice(start, start + size))
         else:
             slices.append(slice(None))

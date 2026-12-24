@@ -64,7 +64,7 @@ def test_photonics_bragg_recombination() -> None:
     arrays[0].value = [[2, 2, 2, 2], [35, 35, 35, 35]]
     arrays[1].value = [[3, 3, 3, 3], [45, 45, 45, 45]]
     arrays[0].recombine(arrays[1])
-    expected = [[3, 2, 2, 2], [45, 35, 35, 35]]
+    expected = [[2, 2, 2, 3], [35, 35, 35, 45]]
     np.testing.assert_array_equal(arrays[0].value, expected)
 
 
