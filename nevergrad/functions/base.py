@@ -336,7 +336,8 @@ class ArrayExperimentFunction(ExperimentFunction):
             for i in range(self.dimension):  # pylint: disable=consider-using-enumerate
                 if symmetry % 2 == 1:
                     if self.parametrization.bounds[0] is not None and self.parametrization.bounds[1] is not None:  # type: ignore
-                        middle = (self.parametrization.bounds[0][0] + self.parametrization.bounds[1][0]) / 2.0  # type: ignore
+                        low, up = (np.broadcast_to(b, (self.dimension,))[i] for b in self.parametrization.bounds)  # type: ignore
+                        middle = (low + up) / 2.0 if np.isfinite([low, up]).all() else 0.0
                     else:
                         middle = 0.0
                     self.threshold_coefficients[i] = 2.0 * middle  # Otherwise we keep 0.

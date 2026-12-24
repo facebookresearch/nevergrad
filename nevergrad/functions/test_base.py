@@ -67,6 +67,22 @@ def test_array_experiment_function() -> None:
     assert iarrayfuncs[2](np.ones(10)) == iarrayfuncs[1](np.ones(10))
 
 
+@pytest.mark.parametrize(  # type: ignore
+    "lower,upper,expected",
+    [
+        ([0, 10], [4, 20], [3, 18]),
+        ([0, -np.inf], [4, np.inf], [3, -12]),  # without finite bounds, the middle is 0
+    ],
+)
+def test_array_experiment_function_symmetry_with_array_bounds(
+    lower: tp.List[float], upper: tp.List[float], expected: tp.List[float]
+) -> None:
+    param = ng.p.Array(init=np.array([1.0, 12.0])).set_bounds(lower, upper).set_name("")
+    # symmetry 1 mirrors both coordinates, each around the middle of its own bounds
+    ifunc = base.ArrayExperimentFunction(lambda x: x, param, symmetry=1)
+    np.testing.assert_array_equal(ifunc(param.value), expected)
+
+
 def test_instrumented_function_kwarg_order() -> None:
     ifunc = base.ExperimentFunction(
         _arg_return,
