@@ -1469,3 +1469,29 @@ def test_weighted_moo_de() -> None:
         for u in DE.pareto_front():
             x = x + u.losses
         assert index == list(x).index(min(x))
+
+
+@pytest.mark.parametrize(  # type: ignore
+    "name",
+    [
+        prefix + method + suffix
+        for method in ["BFGSCMA", "SQPCMA"]
+        for prefix in ["", "Log", "Sqrt"]
+        for suffix in ["", "Plus"]
+    ]
+    + [prefix + "MultiBFGS" + suffix for prefix in ["", "Log", "Sqrt"] for suffix in ["", "Plus"]]
+    + ["MultiCobyla", "MultiCobylaPlus", "ForceMultiCobyla", "MultiSQP", "MultiSQPPlus"]
+    + ["FSQPCMA", "F2SQPCMA", "F3SQPCMA"],
+)
+def test_passive_portfolio_members(name: str) -> None:
+    optimizer = registry[name](parametrization=3, budget=100, num_workers=5)
+    expected = {method for method in ["BFGS", "Cobyla", "SQP"] if method in name}
+    if name == "MultiBFGS":
+        expected = {"RBFGS"}
+    if "CMA" in name:
+        expected.add("MetaCMA")
+    # the "Plus" variants and F3SQPCMA wrap the sequential optimizers for rescaling them
+    members = [getattr(opt, "_optimizer", opt) for opt in optimizer.optims]  # type: ignore
+    assert {opt.name for opt in members} == expected
+    guesses = [opt.initial_guess for opt in members if opt.name != "MetaCMA"]
+    assert sum(guess is None for guess in guesses) <= 2, "Initializations should differ"
