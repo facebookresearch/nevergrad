@@ -243,6 +243,11 @@ class ParetoFront:
         """Retrieve current values, which may not be a Pareto front, as they have not been filtered."""
         return self._pareto
 
+    def _random_subset(self, size: int) -> tp.List[p.Parameter]:
+        # draw indices: numpy would read tuple or dict parameters as nested sequences
+        indices = self._rng.choice(len(self._pareto), size, replace=False)
+        return [self._pareto[i] for i in indices]
+
     # pylint: disable=too-many-branches
     def get_front(
         self, size: tp.Optional[int] = None, subset: str = "random", subset_tentatives: int = 12
@@ -271,8 +276,8 @@ class ParetoFront:
         if size is None or size >= len(self._pareto):  # No limit: we return the full set.
             return self._pareto
         if subset == "random":
-            return self._rng.choice(self._pareto, size).tolist()  # type: ignore
-        tentatives = [self._rng.choice(self._pareto, size).tolist() for _ in range(subset_tentatives)]  # type: ignore
+            return self._random_subset(size)
+        tentatives = [self._random_subset(size) for _ in range(subset_tentatives)]
         if self._hypervolume is None and subset == "hypervolume":
             raise RuntimeError("Hypervolume subsetting not supported as hypervolume not in use")
         hypervolume = self._hypervolume

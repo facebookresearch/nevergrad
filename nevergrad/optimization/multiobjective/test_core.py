@@ -183,13 +183,29 @@ def test_pareto_front_eps_subset() -> None:
     def eps(subset: tp.List[ng.p.Parameter]) -> float:
         return max(min(max(s.losses - v.losses) for s in subset) for v in front)
 
-    pf = ParetoFront(seed=0)
+    pf = ParetoFront(seed=2)
     for param in front:
         pf.add_to_pareto(param)
     chosen = pf.get_front(size=4, subset="EPS", subset_tentatives=50)
-    rng = np.random.RandomState(0)
-    tentatives = [rng.choice(front, 4).tolist() for _ in range(50)]  # type: ignore
+    rng = np.random.RandomState(2)
+    tentatives = [rng.choice(front, 4, replace=False).tolist() for _ in range(50)]  # type: ignore
     np.testing.assert_almost_equal(eps(chosen), min(eps(t) for t in tentatives))
+
+
+@pytest.mark.parametrize("container", [False, True])  # type: ignore
+@pytest.mark.parametrize(  # type: ignore
+    "subset", ["random", "loss-covering", "EPS", "domain-covering", "hypervolume"]
+)
+def test_pareto_front_subset_has_distinct_points(subset: str, container: bool) -> None:
+    hvol = HypervolumePareto(upper_bounds=(5, 5), seed=0)
+    for a in range(5):
+        scalar = ng.p.Scalar(a)
+        param = ng.p.Instrumentation(scalar) if container else scalar
+        param._losses = np.array([a, 4.0 - a])
+        hvol.add(param)
+    for _ in range(10):
+        chosen = hvol.pareto_front(4, subset=subset)
+        assert len({param.uid for param in chosen}) == 4
 
 
 @pytest.mark.parametrize("auto_bound", [False, True])  # type: ignore
