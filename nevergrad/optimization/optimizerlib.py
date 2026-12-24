@@ -77,11 +77,17 @@ def smooth_copy(array: p.Array, possible_radii: tp.Optional[tp.List[int]] = None
     except Exception as e:
         assert False, f"{e} in smooth_copy, {radii}, {np.prod(radii)}"
     # DE style operator.
-    invfreq = 4 if len(possible_radii) == 1 else max(4, np.random.randint(max(4, len(array.value.flatten()))))
+    invfreq = (
+        4
+        if len(possible_radii) == 1
+        else max(4, array.random_state.randint(max(4, len(array.value.flatten()))))
+    )
     indices = array.random_state.randint(invfreq, size=value.shape) == 0
     while np.sum(indices) == 0 and len(possible_radii) > 1:
         invfreq = (
-            4 if len(possible_radii) == 1 else max(4, np.random.randint(max(4, len(array.value.flatten()))))
+            4
+            if len(possible_radii) == 1
+            else max(4, array.random_state.randint(max(4, len(array.value.flatten()))))
         )
         indices = array.random_state.randint(invfreq, size=value.shape) == 0
     value[indices] = value2[indices]
@@ -282,7 +288,7 @@ class _OnePlusOne(base.Optimizer):
             and self._num_ask % max(self.num_workers + 1, self.antismooth) == 0
             and isinstance(self.parametrization, p.Array)
         ):
-            possible_radii = [3] if not self.super_radii else [3, 3 + np.random.randint(int(np.sqrt(np.sqrt(self.dimension))))]  # type: ignore
+            possible_radii = [3] if not self.super_radii else [3, 3 + self._rng.randint(int(np.sqrt(np.sqrt(self.dimension))))]  # type: ignore
             self.suggest(smooth_copy(pessimistic, possible_radii=possible_radii).value)  # type: ignore
         if self.num_objectives > 1 and self.use_pareto:  # multiobjective
             # revert to using a sample of the pareto front (not "pessimistic" though)
@@ -331,7 +337,7 @@ class _OnePlusOne(base.Optimizer):
                 mutation_rate = max(0.1 / self.dimension, self._global_mr)
                 assert mutation_rate > 0.0
                 individual_mutation_rate = 1.0 / (
-                    1.0 + (((1.0 - mutation_rate) / mutation_rate) * np.exp(0.22 * np.random.randn()))
+                    1.0 + (((1.0 - mutation_rate) / mutation_rate) * np.exp(0.22 * self._rng.randn()))
                 )
                 # print(f"pd={pessimistic_data}_imr={individual_mutation_rate}, d={self.dimension}, arity={self.arity_for_discrete_mutation}")
                 data = mutator.portfolio_discrete_mutation(
@@ -1641,7 +1647,7 @@ class _Rescaled(base.Optimizer):
     def rescale_candidate(self, candidate: p.Parameter, inverse: bool = False) -> p.Parameter:
         data = candidate.get_standardized_data(reference=self.parametrization)
         if self.shift is not None:
-            data = data + self.shift * np.random.randn(self.dimension)
+            data = data + self.shift * self._rng.randn(self.dimension)
         scale = self.scale if not inverse else 1.0 / self.scale
         return self.parametrization.spawn_child().set_standardized_data(scale * data)
 
@@ -5806,7 +5812,7 @@ class NgIoh14(NgIoh11):
                 optimizers += [
                     Rescaled(
                         base_optimizer=NgIoh11._select_optimizer_cls(self),
-                        scale=max(0.01, np.exp(-1.0 / np.random.rand())),
+                        scale=max(0.01, np.exp(-1.0 / self._rng.rand())),
                     )
                 ]
                 if len(optimizers) < num:
@@ -5822,7 +5828,7 @@ class NgIoh14(NgIoh11):
                     optimizers += [
                         Rescaled(
                             base_optimizer=NgIoh11._select_optimizer_cls(self),
-                            scale=max(0.01, np.exp(-1.0 / np.random.rand())),
+                            scale=max(0.01, np.exp(-1.0 / self._rng.rand())),
                         )
                     ]
                 return ConfPortfolio(optimizers=optimizers, warmup_ratio=0.70, no_crossing=True)
@@ -5929,7 +5935,7 @@ class NgIoh13(NgIoh11):
                 optimizers += [
                     Rescaled(
                         base_optimizer=NgIoh11._select_optimizer_cls(self),
-                        scale=max(0.01, np.exp(-1.0 / np.random.rand())),
+                        scale=max(0.01, np.exp(-1.0 / self._rng.rand())),
                     )
                 ]
                 if len(optimizers) < num:
@@ -5945,7 +5951,7 @@ class NgIoh13(NgIoh11):
                     optimizers += [
                         Rescaled(
                             base_optimizer=NgIoh11._select_optimizer_cls(self),
-                            scale=max(0.01, np.exp(-1.0 / np.random.rand())),
+                            scale=max(0.01, np.exp(-1.0 / self._rng.rand())),
                         )
                     ]
                 return ConfPortfolio(optimizers=optimizers, warmup_ratio=1.00, no_crossing=True)
@@ -6053,7 +6059,7 @@ class NgIoh15(NgIoh11):
                     optimizers += [
                         Rescaled(
                             base_optimizer=NgIoh11._select_optimizer_cls(self),
-                            scale=max(0.01, np.exp(-1.0 / np.random.rand())),
+                            scale=max(0.01, np.exp(-1.0 / self._rng.rand())),
                         )
                     ]
                     # optimizers += [NgIoh11]
@@ -6161,7 +6167,7 @@ class NgIoh12(NgIoh11):
                     optimizers += [
                         Rescaled(
                             base_optimizer=NgIoh11._select_optimizer_cls(self),
-                            scale=max(0.01, np.exp(-1.0 / np.random.rand())),
+                            scale=max(0.01, np.exp(-1.0 / self._rng.rand())),
                         )
                     ]
                     # optimizers += [NgIoh11]
@@ -6272,7 +6278,7 @@ class NgIoh16(NgIoh11):
                         Rescaled(
                             base_optimizer=Carola14,
                             # base_optimizer=NgIoh11._select_optimizer_cls(self, sub_budget),
-                            scale=max(0.01, np.exp(-1.0 / np.random.rand())),
+                            scale=max(0.01, np.exp(-1.0 / self._rng.rand())),
                         )
                     ]
                 # print("NgIoh16 chooses ", optimizers)
@@ -6384,7 +6390,7 @@ class NgIoh17(NgIoh11):
                         Rescaled(
                             # base_optimizer=Carola2,
                             base_optimizer=NgIoh11._select_optimizer_cls(self, sub_budget),
-                            scale=max(0.01, np.exp(-1.0 / np.random.rand())),
+                            scale=max(0.01, np.exp(-1.0 / self._rng.rand())),
                         )
                     ]
                     # optimizers += [NgIoh11]
@@ -7033,7 +7039,7 @@ class NgIoh18(NgIoh11):
                             Rescaled(
                                 # base_optimizer=Carola2,
                                 base_optimizer=NgIoh11._select_optimizer_cls(self, sub_budget),
-                                scale=np.random.rand() * 2.0,
+                                scale=self._rng.rand() * 2.0,
                             )
                         ]
                         if k % 3 == 2
@@ -7042,7 +7048,7 @@ class NgIoh18(NgIoh11):
                                 Rescaled(
                                     # base_optimizer=Carola2,
                                     base_optimizer=NgIoh11._select_optimizer_cls(self, sub_budget),
-                                    shift=np.random.randn(),
+                                    shift=self._rng.randn(),
                                 )
                             ]
                             if k % 3 == 0
@@ -7050,8 +7056,8 @@ class NgIoh18(NgIoh11):
                                 Rescaled(
                                     # base_optimizer=Carola2,
                                     base_optimizer=NgIoh11._select_optimizer_cls(self, sub_budget),
-                                    scale=np.random.rand() * 2.0,
-                                    shift=np.random.randn(),
+                                    scale=self._rng.rand() * 2.0,
+                                    shift=self._rng.randn(),
                                 )
                             ]
                         )

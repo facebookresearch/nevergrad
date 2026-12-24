@@ -123,7 +123,7 @@ def sample_nash(optimizer: tp.Any) -> tp.Tuple[float, ...]:  # Somehow like fict
         return nash[0][0]
     prob = [float(n[1]) for n in nash]
     prob = [p_ / sum(prob) for p_ in prob]
-    index: int = np.random.choice(np.arange(len(prob)), p=prob)
+    index: int = optimizer._rng.choice(np.arange(len(prob)), p=prob)
     return nash[index][0]
 
 
