@@ -28,9 +28,15 @@ class Crossover:
             self.CR = self.random_state.uniform(0.0, 1.0)
         elif crossover not in ["twopoints", "onepoint", "rotated_twopoints", "voronoi"]:
             raise ValueError(f'Unknown crossover "{crossover}"')
-        self.shape = (
-            np.array(parameter.value).shape if (crossover == "voronoi" and parameter is not None) else None
-        )
+        self.shape: tp.Optional[tp.Tuple[int, ...]] = None
+        if crossover == "voronoi" and parameter is not None:
+            try:
+                value = np.array(parameter.value)
+            except ValueError:  # ragged values have no grid
+                return
+            # the grid must match the standardized data
+            if value.dtype != object and value.size == parameter.dimension:
+                self.shape = value.shape
 
     def apply(self, donor: np.ndarray, individual: np.ndarray) -> None:
         dim = donor.size
@@ -83,7 +89,10 @@ class Crossover:
         shape = self.shape
         if shape is None or len(shape) < 2:
             warnings.warn("Voronoi DE needs a shape.")
-            self.twopoints(donor, individual)
+            if donor.size > 1:
+                self.twopoints(donor, individual)
+            else:
+                self.variablewise(donor, individual)
             return
         local_donor = donor.reshape(shape)
         local_individual = individual.reshape(shape)
