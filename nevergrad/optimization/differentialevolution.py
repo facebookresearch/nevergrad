@@ -28,8 +28,9 @@ class Crossover:
             self.CR = self.random_state.uniform(0.0, 1.0)
         elif crossover not in ["twopoints", "onepoint", "rotated_twopoints", "voronoi"]:
             raise ValueError(f'Unknown crossover "{crossover}"')
+        # only arrays have a grid matching the standardized data
         self.shape = (
-            np.array(parameter.value).shape if (crossover == "voronoi" and parameter is not None) else None
+            np.shape(parameter.value) if crossover == "voronoi" and isinstance(parameter, p.Array) else None
         )
 
     def apply(self, donor: np.ndarray, individual: np.ndarray) -> None:
@@ -83,7 +84,10 @@ class Crossover:
         shape = self.shape
         if shape is None or len(shape) < 2:
             warnings.warn("Voronoi DE needs a shape.")
-            self.twopoints(donor, individual)
+            if donor.size > 1:
+                self.twopoints(donor, individual)
+            else:
+                self.variablewise(donor, individual)
             return
         local_donor = donor.reshape(shape)
         local_individual = individual.reshape(shape)

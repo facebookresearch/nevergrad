@@ -1495,3 +1495,21 @@ def test_passive_portfolio_members(name: str) -> None:
     assert {opt.name for opt in members} == expected
     guesses = [opt.initial_guess for opt in members if opt.name != "MetaCMA"]
     assert sum(guess is None for guess in guesses) <= 2, "Initializations should differ"
+
+
+@pytest.mark.parametrize(  # type: ignore
+    "param",
+    [
+        ng.p.Array(shape=(1,)),
+        ng.p.Scalar(),
+        ng.p.Instrumentation(ng.p.Choice(["a", "b", "c"]), ng.p.Scalar()),
+        ng.p.Tuple(ng.p.Choice([1, 2], repetitions=3), ng.p.Choice([1, 2], repetitions=3)),
+    ],
+)
+def test_voronoi_de_without_grid(param: ng.p.Parameter) -> None:
+    optimizer = optlib.VoronoiDE(param, budget=40)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Voronoi DE needs a shape")
+        for k in range(40):
+            optimizer.tell(optimizer.ask(), float(k))
+    assert optimizer.num_tell == 40
