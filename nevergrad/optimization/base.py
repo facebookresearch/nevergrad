@@ -619,6 +619,8 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
     def provide_recommendation(self) -> p.Parameter:
         """Provides the best point to use as a minimum, given the budget that was used
 
+        The recommended parameter's :code:`loss` may be :code:`None`.
+
         Returns
         -------
         p.Parameter
@@ -629,6 +631,8 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
 
     def recommend(self) -> p.Parameter:
         """Provides the best candidate to use as a minimum, given the budget that was used.
+
+        The recommended parameter's :code:`loss` may be :code:`None`.
 
         Returns
         -------
