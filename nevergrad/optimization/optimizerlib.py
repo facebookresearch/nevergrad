@@ -1977,6 +1977,11 @@ class Portfolio(base.Optimizer):
         if num_workers <= num:
             num_non_para = 0  # no problem with non-parallelizable if num_workers < num
         num_para = num - num_non_para
+        if not num_para:
+            raise errors.NevergradValueError(
+                "This portfolio only contains optimizers which do not support parallelization, "
+                f"it can use at most {num} workers (got num_workers={num_workers})"
+            )
         rebudget = (
             int(np.ceil((budget * config.warmup_ratio)))
             if config is not None and config.warmup_ratio is not None and budget is not None

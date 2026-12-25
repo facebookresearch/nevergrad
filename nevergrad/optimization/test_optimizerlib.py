@@ -1495,3 +1495,9 @@ def test_passive_portfolio_members(name: str) -> None:
     assert {opt.name for opt in members} == expected
     guesses = [opt.initial_guess for opt in members if opt.name != "MetaCMA"]
     assert sum(guess is None for guess in guesses) <= 2, "Initializations should differ"
+
+
+def test_portfolio_of_sequential_optimizers_num_workers() -> None:
+    assert len(registry["BAR4"](3, budget=100, num_workers=2).optims) == 2  # type: ignore
+    with pytest.raises(ng.errors.NevergradValueError, match="at most 2 workers"):
+        registry["BAR4"](3, budget=100, num_workers=3)
