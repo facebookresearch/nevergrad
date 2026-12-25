@@ -1513,3 +1513,20 @@ def test_voronoi_de_without_grid(param: ng.p.Parameter) -> None:
         for k in range(40):
             optimizer.tell(optimizer.ask(), float(k))
     assert optimizer.num_tell == 40
+
+
+@pytest.mark.parametrize(  # type: ignore
+    "param",
+    [
+        ng.p.Array(shape=(2, 3)),
+        ng.p.Tuple(ng.p.Array(shape=(3,)), ng.p.Array(shape=(3,))),
+        ng.p.Tuple(*[ng.p.Tuple(*[ng.p.Scalar() for _ in range(3)]) for _ in range(2)]),
+    ],
+)
+def test_voronoi_de_with_grid(param: ng.p.Parameter) -> None:
+    optimizer = optlib.VoronoiDE(param, budget=40)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="Voronoi DE needs a shape")
+        for k in range(40):
+            optimizer.tell(optimizer.ask(), float(k))
+    assert optimizer.num_tell == 40

@@ -28,10 +28,15 @@ class Crossover:
             self.CR = self.random_state.uniform(0.0, 1.0)
         elif crossover not in ["twopoints", "onepoint", "rotated_twopoints", "voronoi"]:
             raise ValueError(f'Unknown crossover "{crossover}"')
-        # only arrays have a grid matching the standardized data
-        self.shape = (
-            np.shape(parameter.value) if crossover == "voronoi" and isinstance(parameter, p.Array) else None
-        )
+        self.shape: tp.Optional[tp.Tuple[int, ...]] = None
+        if crossover == "voronoi" and parameter is not None:
+            try:
+                value = np.array(parameter.value)
+            except ValueError:  # ragged values have no grid
+                return
+            # the grid must match the standardized data
+            if value.dtype != object and value.size == parameter.dimension:
+                self.shape = value.shape
 
     def apply(self, donor: np.ndarray, individual: np.ndarray) -> None:
         dim = donor.size
