@@ -172,6 +172,7 @@ Or, if you work with minimize, you can also replace
     optimizer.minimize(loss_function)
 
 by
+
 .. code-block:: python
 
     optimizer.minimize(loss_function, constraint_violations)
