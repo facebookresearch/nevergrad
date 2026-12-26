@@ -115,7 +115,7 @@ class Data(core.Parameter):
 
     @property
     def bounds(self) -> tp.Tuple[tp.Optional[np.ndarray], tp.Optional[np.ndarray]]:
-        """Estimate of the bounds (None if unbounded)
+        """Estimate of the bounds (None if unbounded or unknown)
 
         Note
         ----
@@ -126,12 +126,19 @@ class Data(core.Parameter):
         bound_layers = _datalayers.BoundLayer.filter_from(self)
         if not bound_layers:
             return (None, None)
-        bounds = bound_layers[-1].bounds
+        lower, upper = bound_layers[-1].bounds
         forwardable = _datalayers.ForwardableOperation.filter_from(self)
         forwardable = [x for x in forwardable if x._layer_index > bound_layers[-1]._layer_index]
         for f in forwardable:
-            bounds = tuple(None if b is None else f.forward(b) for b in bounds)  # type: ignore
-        return bounds
+            lower, upper = (None if b is None else f.forward(b) for b in (lower, upper))
+            # decreasing operations turn the lower bound into the upper bound, and conversely
+            if lower is not None and upper is not None:
+                lower, upper = np.minimum(lower, upper), np.maximum(lower, upper)
+            elif np.all(f.decreasing):
+                lower, upper = upper, lower
+            elif np.any(f.decreasing):  # some values only have a lower bound, others only an upper bound
+                return (None, None)
+        return (lower, upper)
 
     @property
     def dimension(self) -> int:

@@ -164,6 +164,11 @@ class ForwardableOperation(Operation):
     (simplifies chaining)
     """
 
+    @property
+    def decreasing(self) -> tp.Union[bool, np.ndarray]:
+        """Whether the operation reverses the order of the values (can differ for each value of an array)"""
+        return False
+
     def _layered_get_value(self) -> np.ndarray:
         return self.forward(super()._layered_get_value())  # type: ignore
 
@@ -187,6 +192,10 @@ class Exponent(ForwardableOperation):
         self._base = base
         self._name = f"exp={base:.2f}"
 
+    @property
+    def decreasing(self) -> tp.Union[bool, np.ndarray]:
+        return self._base < 1
+
     def forward(self, value: tp.Any) -> tp.Any:
         return self._base**value
 
@@ -200,6 +209,10 @@ class Power(ForwardableOperation):
     def __init__(self, power: float) -> None:
         super().__init__(power)
         self._power = power
+
+    @property
+    def decreasing(self) -> tp.Union[bool, np.ndarray]:
+        return self._power < 0
 
     def forward(self, value: tp.Any) -> tp.Any:
         return value**self._power
@@ -229,6 +242,10 @@ class Multiply(ForwardableOperation):
         super().__init__(value)
         self._mult = value
         self.name = f"Mult({value})"
+
+    @property
+    def decreasing(self) -> tp.Union[bool, np.ndarray]:
+        return np.asarray(self._mult) < 0
 
     def forward(self, value: tp.Any) -> tp.Any:
         return self._mult * value
