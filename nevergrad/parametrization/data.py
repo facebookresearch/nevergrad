@@ -204,6 +204,8 @@ class Data(core.Parameter):
         -----
         - "tanh" reaches the boundaries really quickly, while "arctan" is much softer
         - only "clipping" accepts partial bounds (None values)
+        - "arctan" and "tanh" map the bounds to infinity, so the current value must lie well inside the bounds
+          (for instance in their middle)
         """  # TODO improve description of methods
         from . import _datalayers
 
@@ -218,6 +220,18 @@ class Data(core.Parameter):
             layer = _datalayers.Bound(
                 lower=lower, upper=upper, method=method, uniform_sampling=full_range_sampling
             )
+            if method in ("arctan", "tanh"):
+                low, up = layer.bounds
+                assert low is not None and up is not None  # Bound rejects partial bounds for these methods
+                # relative distance to the middle of the bounds, 1 on a bound. Values within rounding
+                # distance of a bound also map to infinity. Values outside the bounds are handled below.
+                distance = np.abs((value - (up / 2 + low / 2)) / (up / 2 - low / 2))
+                if np.all((low <= value) & (value <= up)) and np.any(distance >= 1 - 1e-12):
+                    raise errors.NevergradValueError(
+                        f"Current value is on a bound, or too close to it for the {method} transform, which maps "
+                        "the bounds to infinity so that optimizers cannot move it. Please set a value well inside "
+                        "the bounds, such as their middle, before calling set_bounds"
+                    )
         layer._LEGACY = True
         layer(self, inplace=True)
         _fix_legacy(self)

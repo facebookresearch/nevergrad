@@ -39,6 +39,18 @@ def test_hypervolume_pareto_function() -> None:
     assert front == expected_front, f"Expected {expected_front} but got {front}"
 
 
+@pytest.mark.parametrize("second", [(0.0, 1.0), (np.nextafter(0.5, 0.0), 0.75)])
+def test_hypervolume_pareto_without_volume_gain(second: tp.Tuple[float, float]) -> None:
+    hvol = HypervolumePareto(upper_bounds=(1, 1))
+    points = [(0.5, 0.5), second]
+    for losses in points:
+        param = ng.p.Scalar()
+        param._losses = np.array(losses)
+        assert hvol.add(param) == -0.25
+    assert hvol.best_volume == 0.25
+    assert [tuple(p.losses) for p in hvol.pareto_front()] == points
+
+
 def test_hypervolume_pareto_with_no_good_point() -> None:
     hvol = core.HypervolumePareto(upper_bounds=(100, 100))
     tuples = [(110, 110), (110, 90), (90, 110)]
