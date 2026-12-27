@@ -255,7 +255,7 @@ class SMAC3(base.Optimizer):
         return self._normalizer.backward(np.asarray(values, dtype=float))
 
     def __getstate__(self) -> tp.Dict[str, tp.Any]:
-        state = self.__dict__.copy()
+        state = super().__getstate__()
         state["_smac"] = None  # SMAC holds lambdas and cannot be pickled
         return state
 
@@ -572,7 +572,7 @@ class _PymooMinimizeBase(base.Optimizer):
         raise errors.TellNotAskedNotSupportedError
 
     def __getstate__(self) -> tp.Dict[str, tp.Any]:
-        state = self.__dict__.copy()
+        state = super().__getstate__()
         state["_algorithm"] = state["_problem"] = state["_infills"] = None
         return state
 

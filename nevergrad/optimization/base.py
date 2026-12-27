@@ -47,6 +47,14 @@ def load(cls: tp.Type[X], filepath: tp.PathLike) -> X:
     return opt
 
 
+def _is_picklable(obj: tp.Any) -> bool:
+    try:
+        pickle.dumps(obj)
+    except Exception:  # pylint: disable=broad-except
+        return False
+    return True
+
+
 class Optimizer:  # pylint: disable=too-many-instance-attributes
     """Algorithm framework with 3 main functions:
 
@@ -236,6 +244,14 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
             )
         )
         return pareto if pareto else [self.provide_recommendation()]
+
+    def __getstate__(self) -> tp.Dict[str, tp.Any]:
+        state = self.__dict__.copy()
+        # pending jobs of "minimize" may not be picklable (futures of an executor, lambda objective).
+        # Those are left out: their candidates are not evaluated again after loading.
+        state["_running_jobs"] = [x for x in self._running_jobs if _is_picklable(x[1])]
+        state["_finished_jobs"] = deque(x for x in self._finished_jobs if _is_picklable(x[1]))
+        return state
 
     def dump(self, filepath: tp.Union[str, Path]) -> None:
         """Pickles the optimizer into a file."""

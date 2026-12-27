@@ -5,6 +5,7 @@
 
 import time
 from pathlib import Path
+from concurrent import futures
 import logging
 import os
 import numpy as np
@@ -202,3 +203,15 @@ def test_optimization_logger_MOO(caplog) -> None:
         "After 0, the respective minimum loss for each objective in the pareto front is [12. 12.]"
         in caplog.text
     )
+
+
+def test_optimizer_dump_with_executor(tmp_path: Path) -> None:
+    filepath = tmp_path / "dump.pkl"
+    optimizer = optimizerlib.OnePlusOne(parametrization=2, budget=6, num_workers=2)
+    optimizer.register_callback("tell", callbacks.OptimizerDump(filepath))
+    with futures.ThreadPoolExecutor(max_workers=2) as executor:
+        optimizer.minimize(lambda x: 1.0, executor=executor)
+    assert optimizer.num_tell == 6
+    loaded = optimizerlib.OnePlusOne.load(filepath)
+    loaded.minimize(lambda x: 1.0)
+    assert loaded.num_ask == 6
