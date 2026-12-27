@@ -486,9 +486,8 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
             self._update_archive_and_bests(candidate, loss)
 
         # keep candidate.loss as provided, but let algorithms rank candidates with the penalties
-        if np.isnan(loss):  # nan compares false with everything, so the candidate could never be replaced
-            loss = float("inf")
-        candidate._meta[_PENALIZED_LOSS_KEY] = loss
+        # nan compares false with everything, so the candidate could never be replaced
+        candidate._meta[_PENALIZED_LOSS_KEY] = float("inf") if np.isnan(loss) else loss
         if candidate.uid in self._asked:
             self._internal_tell_candidate(candidate, loss)
             self._asked.remove(candidate.uid)

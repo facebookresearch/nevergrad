@@ -1538,3 +1538,11 @@ def test_noisy_de_recommendation_with_constraint_violation() -> None:
         optim.tell(candidate, 1.0 + k % 2, [1.0 - k % 2], [0, 10, 1, 1, 0, 1])
     # half of the population has a lower loss but violates the constraint
     np.testing.assert_array_almost_equal(optim.provide_recommendation().value, [1, 0])
+
+
+def test_cmafmin2_resamples_nan_violation() -> None:
+    optim = optlib.CmaFmin2(parametrization=2, budget=100)
+    optim.tell(optim.ask(), 1.0, [float("nan")])
+    assert not optim._told, "The point should be replaced instead of being told to cma"  # type: ignore
+    optim.tell(optim.ask(), 1.0, [0.0])
+    assert len(optim._told) == 1  # type: ignore
