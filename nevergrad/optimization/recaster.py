@@ -343,7 +343,7 @@ class SequentialRecastOptimizer(RecastOptimizer):
             raise ValueError("If you want picklability you should have asked for it")
         thread = self._messaging_thread
         self._messaging_thread = None
-        state = self.__dict__.copy()
+        state = super().__getstate__()
         self._messaging_thread = thread
         return state
 
