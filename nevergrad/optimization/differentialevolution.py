@@ -167,8 +167,10 @@ class _DE(base.Optimizer):
                 pass  # MetaModel failures are something which happens, no worries.
         if self._config.recommendation != "noisy":
             return self.current_bests[self._config.recommendation].parameter
-        med_fitness = np.median([p.loss for p in self.population.values() if p.loss is not None])
-        good_guys = [p for p in self.population.values() if p.loss is not None and p.loss < med_fitness]
+        med_fitness = np.median([base._loss(p) for p in self.population.values() if p.loss is not None])
+        good_guys = [
+            p for p in self.population.values() if p.loss is not None and base._loss(p) < med_fitness
+        ]
         if not good_guys:
             return self.current_bests["pessimistic"].parameter
         data: tp.Any = sum(

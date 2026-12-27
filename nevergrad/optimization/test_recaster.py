@@ -206,6 +206,20 @@ def test_recast_pickle(after_ask: bool) -> None:
         opt.close()
 
 
+def test_recast_pickle_with_constraint_violation() -> None:
+    optimizer = ReplayableOptimizer(parametrization=2, budget=300)
+    optimizer.enable_pickling()
+    optimizer.parametrization.random_state.seed(12)
+    for _ in range(20):
+        x = optimizer.ask()
+        optimizer.tell(x, fake_cost_function(x.value), [max(0.0, 1 - x.value[0])])
+    # the replay must provide the penalized losses, otherwise it does not ask for the same points
+    optimizer_remade = pickle.loads(pickle.dumps(optimizer))
+    np.testing.assert_array_equal(optimizer_remade.ask().value, optimizer.ask().value)
+    for opt in (optimizer, optimizer_remade):
+        opt.close()
+
+
 class EndlessOptimizer(recaster.SequentialRecastOptimizer):
     """Recast optimizer whose underlying optimization never finishes on its own"""
 

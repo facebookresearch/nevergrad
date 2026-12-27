@@ -818,7 +818,7 @@ class _CMA(base.Optimizer):
         self._to_be_told.append(candidate)
         if len(self._to_be_told) >= self.es.popsize:
             listx = [c._meta[self._CACHE_KEY] for c in self._to_be_told]
-            listy = [c.loss for c in self._to_be_told]
+            listy = [base._loss(c) for c in self._to_be_told]
             args = (listy, listx) if self._config.fcmaes else (listx, listy)
             try:
                 self.es.tell(*args)
@@ -1459,9 +1459,9 @@ class _PSO(base.Optimizer):
             return
         self._uid_queue.tell(uid)
         self.population[uid] = candidate
-        if self._best.loss is None or loss < self._best.loss:
+        if self._best.loss is None or loss < base._loss(self._best):
             self._best = candidate
-        if loss <= candidate.heritage.get("best_parent", candidate).loss:
+        if loss <= base._loss(candidate.heritage.get("best_parent", candidate)):
             candidate.heritage["best_parent"] = candidate
 
     def _internal_tell_not_asked(self, candidate: p.Parameter, loss: tp.FloatLoss) -> None:

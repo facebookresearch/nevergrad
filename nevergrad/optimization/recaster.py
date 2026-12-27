@@ -363,7 +363,7 @@ class SequentialRecastOptimizer(RecastOptimizer):
             # check the reproducibility of your optimizer.
             if norm > 0.00001:
                 raise RuntimeError(f"Mismatch in replay at index {i} of {len(self.replay_archive_tell)}.")
-            self._internal_tell_candidate(candidate, candidate.loss)
+            self._internal_tell_candidate(candidate, base._loss(candidate))
 
         if self.num_ask > self.num_tell:
             self._internal_ask_candidate()

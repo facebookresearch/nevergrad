@@ -29,11 +29,16 @@ IntOrParameter = tp.Union[int, p.Parameter]
 _PruningCallable = tp.Callable[[utils.Archive[utils.MultiValue]], utils.Archive[utils.MultiValue]]
 
 
+_PENALIZED_LOSS_KEY = "#penalized-loss"
+
+
 def _loss(param: p.Parameter) -> float:
     """Returns the loss if available, or inf otherwise.
+    This includes the penalty for violated constraints, contrarily to :code:`param.loss`.
     Used to simplify handling of losses
     """
-    return param.loss if param.loss is not None else float("inf")
+    loss = param._meta.get(_PENALIZED_LOSS_KEY, param.loss)
+    return loss if loss is not None else float("inf")
 
 
 def load(cls: tp.Type[X], filepath: tp.PathLike) -> X:
@@ -480,6 +485,10 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
         ):
             self._update_archive_and_bests(candidate, loss)
 
+        # keep candidate.loss as provided, but let algorithms rank candidates with the penalties
+        if np.isnan(loss):  # nan compares false with everything, so the candidate could never be replaced
+            loss = float("inf")
+        candidate._meta[_PENALIZED_LOSS_KEY] = loss
         if candidate.uid in self._asked:
             self._internal_tell_candidate(candidate, loss)
             self._asked.remove(candidate.uid)
