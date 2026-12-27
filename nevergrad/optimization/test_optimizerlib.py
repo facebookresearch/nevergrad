@@ -1495,3 +1495,54 @@ def test_passive_portfolio_members(name: str) -> None:
     assert {opt.name for opt in members} == expected
     guesses = [opt.initial_guess for opt in members if opt.name != "MetaCMA"]
     assert sum(guess is None for guess in guesses) <= 2, "Initializations should differ"
+
+
+@pytest.mark.parametrize(  # type: ignore
+    "name",
+    ["OldCMA", "DiagonalCMA", "PSO", "ES", "RecMixES", "EDA", "TBPSA", "IsoEMNA"],
+)
+def test_constraint_violation_is_used_for_ranking(name: str) -> None:
+    # telling a violation must be equivalent to telling the penalized loss
+    params = [ng.p.Array(shape=(2,)).set_bounds(-5, 5) for _ in range(2)]
+    optimizers = [registry[name](param, budget=200) for param in params]
+    for optim in optimizers:
+        optim.parametrization.random_state.seed(12)
+    for _ in range(200):
+        constrained, penalized = (optim.ask() for optim in optimizers)
+        np.testing.assert_array_equal(constrained.value, penalized.value)
+        loss = 1 + float(np.sum(constrained.value**2))
+        violation = max(0.0, 1 - constrained.value[0])
+        # this penalty style corresponds to: 100 * loss * violation
+        optimizers[0].tell(constrained, loss, [violation], [0, 100, 1, 1, 0, 1])
+        optimizers[1].tell(penalized, loss + 100 * loss * violation)
+        assert constrained.loss == loss, "The loss of the candidate should not include the penalty"
+    recoms = [optim.provide_recommendation().value for optim in optimizers]
+    np.testing.assert_array_equal(recoms[0], recoms[1])
+
+
+@pytest.mark.parametrize("violation", [1.0, float("nan")])  # type: ignore
+def test_de_replaces_parents_violating_constraints(violation: float) -> None:
+    optim = optlib.DE(parametrization=2, budget=100)
+    popsize = optim.llambda  # type: ignore
+    for _ in range(popsize):
+        optim.tell(optim.ask(), 1.0, [violation])
+    for _ in range(popsize):
+        optim.tell(optim.ask(), 1.5, [0.0])  # better than its parent because of the penalty
+    assert {param.loss for param in optim.population.values()} == {1.5}  # type: ignore
+
+
+def test_noisy_de_recommendation_with_constraint_violation() -> None:
+    optim = optlib.NoisyDE(parametrization=2, budget=100)
+    for k in range(optim.llambda):  # type: ignore
+        candidate = optim.parametrization.spawn_child(new_value=[k % 2, 0.0])
+        optim.tell(candidate, 1.0 + k % 2, [1.0 - k % 2], [0, 10, 1, 1, 0, 1])
+    # half of the population has a lower loss but violates the constraint
+    np.testing.assert_array_almost_equal(optim.provide_recommendation().value, [1, 0])
+
+
+def test_cmafmin2_resamples_nan_violation() -> None:
+    optim = optlib.CmaFmin2(parametrization=2, budget=100)
+    optim.tell(optim.ask(), 1.0, [float("nan")])
+    assert not optim._told, "The point should be replaced instead of being told to cma"  # type: ignore
+    optim.tell(optim.ask(), 1.0, [0.0])
+    assert len(optim._told) == 1  # type: ignore

@@ -294,7 +294,7 @@ class SequentialRecastOptimizer(RecastOptimizer):
     ) -> None:
         super().__init__(parametrization=parametrization, budget=budget, num_workers=num_workers)
         self._enable_pickling = False
-        self.replay_archive_tell: tp.List[p.Parameter] = []
+        self.replay_archive_tell: tp.List[tp.Tuple[p.Parameter, float]] = []
 
     def enable_pickling(self):
         """Make the optimizer store its history of tells, so
@@ -335,7 +335,7 @@ class SequentialRecastOptimizer(RecastOptimizer):
             self._check_error()
             return
         if self._enable_pickling:
-            self.replay_archive_tell.append(candidate)
+            self.replay_archive_tell.append((candidate, loss))
         self._messaging_thread.messages_tell.put(self._post_loss(candidate, loss))
 
     def __getstate__(self):
@@ -355,7 +355,7 @@ class SequentialRecastOptimizer(RecastOptimizer):
         # We temporarily unset _enable_pickling so that the replays do not
         # get archived again.
         self._enable_pickling = False
-        for i, candidate in enumerate(self.replay_archive_tell):
+        for i, (candidate, loss) in enumerate(self.replay_archive_tell):
             new_candidate = self._internal_ask_candidate()
             norm = np.linalg.norm(new_candidate.get_standardized_data(reference=candidate))
             # Check that the replay wants the same value as we had the first time.
@@ -363,7 +363,7 @@ class SequentialRecastOptimizer(RecastOptimizer):
             # check the reproducibility of your optimizer.
             if norm > 0.00001:
                 raise RuntimeError(f"Mismatch in replay at index {i} of {len(self.replay_archive_tell)}.")
-            self._internal_tell_candidate(candidate, candidate.loss)
+            self._internal_tell_candidate(candidate, loss)
 
         if self.num_ask > self.num_tell:
             self._internal_ask_candidate()
