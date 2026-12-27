@@ -136,7 +136,8 @@ def learn_on_k_best(
         return X
 
     X2 = trans(X)
-    if not max(y) - min(y) > 1e-20:  # better use "not" for dealing with nans
+    # an infinite loss (uniformly worst multiobjective point) cannot be learnt either
+    if not 1e-20 < max(y) - min(y) < np.inf:  # better use "not" for dealing with nans
         raise MetaModelFailure
     y = (y - min(y)) / (max(y) - min(y))
     if algorithm == "neural":

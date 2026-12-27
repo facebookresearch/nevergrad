@@ -223,3 +223,11 @@ def test_pruning_calls() -> None:
     opt.minimize(constant)
     assert isinstance(opt.pruning, utils.Pruning)
     assert opt.pruning._num_prunings < 4
+
+
+def test_metamodel_with_uniformly_worst_multiobjective_points() -> None:
+    optimizer = ng.optimizers.MetaModel(parametrization=2, budget=100)
+    for k in range(10):  # each point is worse than all the previous ones for both objectives
+        candidate = optimizer.parametrization.spawn_child(new_value=np.array([k, k % 3], dtype=float))
+        optimizer.tell(candidate, [k, k])
+    optimizer.ask()  # does not fit the metamodel on infinite losses

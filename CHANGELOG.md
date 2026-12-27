@@ -2,6 +2,7 @@
 
 ## main
 
+- `MetaModel` and the other metamodel optimizers no longer raise `ValueError: Input y contains NaN` in multiobjective optimization without a `MultiobjectiveReference`, when one of the first points is worse than all previous ones for every objective: they now fall back to their base optimizer.
 - Optimizers have a `close()` method and can be used as context managers. For optimizers wrapping libraries which call the objective function themselves (eg: scipy), this stops their background thread. Such threads are also stopped once the budget is spent, including the budget of an optimizer which contains them (eg: a `Chaining` or a `Portfolio`, whose components may not spend their own budget), so scripts no longer hang at exit after `minimize`.
 - Require Python 3.11 or later: Python 3.9 and 3.10 have reached end of life, and CI only runs Python 3.11.
 - `CmaFmin2` now follows the optimizer's seed: pycma's sampling and the restart points use a random state drawn from the parametrization's, and pycma no longer reseeds numpy's global random state from the clock. With an unbounded parametrization, it no longer raises `ValueError` once its 10 runs finish before the budget is spent.
