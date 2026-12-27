@@ -102,6 +102,22 @@ def test_tell_types(value: tp.Any, error: bool) -> None:
     # def tell(self, candidate: p.Parameter, loss: tp.Loss, constraint_violation: tp.Optional[tp.Loss] = None, penalty_style: tp.Optional[str]) -> None:
 
 
+def test_tell_keeps_multiobjective_losses_when_array_is_reused() -> None:
+    optimizer = ng.optimizers.OnePlusOne(parametrization=2, budget=2)
+    optimizer.tell(ng.p.MultiobjectiveReference(), [10.0, 10.0])
+    losses = np.array([2.0, 8.0])
+    first = optimizer.ask()
+    optimizer.tell(first, losses)
+    losses[:] = [8.0, 2.0]
+    second = optimizer.ask()
+    optimizer.tell(second, losses)
+
+    np.testing.assert_array_equal(first.losses, [2.0, 8.0])
+    np.testing.assert_array_equal(second.losses, [8.0, 2.0])
+    assert second.loss == -28.0  # Two rectangles of area 16 overlap by 4.
+    assert {p.uid for p in optimizer.pareto_front()} == {first.uid, second.uid}
+
+
 def test_base_optimizer() -> None:
     zeroptim = optimizerlib.Zero(parametrization=2, budget=4, num_workers=1)
     zeroptim.parametrization.function.deterministic = False

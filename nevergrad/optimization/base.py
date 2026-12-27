@@ -440,7 +440,8 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
             candidate = candidate.value
         # preprocess multiobjective loss
         if isinstance(loss, np.ndarray):
-            candidate._losses = loss
+            # The caller may reuse the same array for subsequent evaluations.
+            candidate._losses = loss.copy()
         if not isinstance(loss, float):
             loss = self._preprocess_multiobjective(candidate)
         # call callbacks for logging etc...
