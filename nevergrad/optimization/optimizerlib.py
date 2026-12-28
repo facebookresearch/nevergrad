@@ -494,9 +494,9 @@ class _OnePlusOne(base.Optimizer):
             factor = 1.2 if loss < self._previous_best_loss else 0.731  # 0.731 = 1.2**(-np.exp(1)-1)
             # inds = self._modified_variables
             inds = self.inds
-            self._velocity[inds] = np.clip(
-                self._velocity[inds] * factor, 1.0, self.arity_for_discrete_mutation / 4.0
-            )
+            # a step below 1 may never change the value, so keep 1 even if arity / 4 is smaller
+            max_velocity = max(1.0, self.arity_for_discrete_mutation / 4.0)
+            self._velocity[inds] = np.clip(self._velocity[inds] * factor, 1.0, max_velocity)
         elif (
             "lognormal" in self.mutation
         ):  # in ["xlognormal", "lognormal", "smalllognormal", "biglognormal", "hugelognormal"]:

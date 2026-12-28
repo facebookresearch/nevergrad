@@ -636,6 +636,33 @@ def test_tell_not_asked(name: str) -> None:
         assert value.count == 1, f"Error for point {point}"
 
 
+@pytest.mark.parametrize("arity", [2, 3, 5])  # type: ignore
+def test_anisotropic_adaptive_transition_choice(arity: int) -> None:
+    param = ng.p.TransitionChoice(range(arity), repetitions=4)
+    param.random_state.seed(12)
+    optimum = np.array([0, 1, arity - 1, arity // 2])
+    optimizer = optlib.AnisotropicAdaptiveDiscreteOnePlusOne(param, budget=200)
+    recom = optimizer.minimize(lambda x: float(np.sum(np.abs(np.array(x) - optimum))))
+    np.testing.assert_array_equal(recom.value, optimum)
+
+
+def test_anisotropic_adaptive_array() -> None:
+    param = ng.p.Array(shape=(6,))
+    param.random_state.seed(12)
+    optimizer = optlib.AnisotropicAdaptiveDiscreteOnePlusOne(param, budget=20)
+    optimizer.tell(optimizer.ask(), 1.0)
+    for _ in range(10):
+        candidate = optimizer.ask()
+        np.testing.assert_array_less(np.abs(candidate.value), 4)
+        moved = candidate.value != optimizer.provide_recommendation().value
+        velocity = optimizer._velocity.copy()  # type: ignore
+        optimizer.tell(candidate, 2.0)
+        # only the steps of the variables which moved are adapted
+        changed = optimizer._velocity != velocity  # type: ignore
+        assert changed.any()
+        np.testing.assert_array_equal(changed & ~moved, False)
+
+
 def test_tbpsa_recom_with_update() -> None:
     budget = 20
     # set up problem
