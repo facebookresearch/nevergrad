@@ -44,6 +44,21 @@ def test_log_parameters(tmp_path: Path) -> None:
     assert not logger.load()
 
 
+def test_log_parameters_order(tmp_path: Path) -> None:
+    param = ng.p.Scalar().set_mutation(sigma=ng.p.Log(init=1.0, mutable_sigma=True))
+    names = []
+    for order in range(3):
+        optimizer = optimizerlib.OnePlusOne(parametrization=param, budget=1)
+        logger = ng.callbacks.ParametersLogger(tmp_path / f"logs{order}.txt", order=order)
+        optimizer.register_callback("tell", logger)
+        optimizer.minimize(float)
+        names.append({name for name in logger.load()[0] if name.startswith("0")})
+    # the standard deviation of each logged parameter is always included
+    assert names[0] == {"0", "0#sigma"}
+    assert names[1] == names[0] | {"#sigma", "#sigma#sigma"}
+    assert names[2] == names[1] | {"#sigma#sigma#sigma"}
+
+
 def test_multiobjective_log_parameters(tmp_path: Path) -> None:
     filepath = tmp_path / "logs.txt"
     instrum = ng.p.Instrumentation(
