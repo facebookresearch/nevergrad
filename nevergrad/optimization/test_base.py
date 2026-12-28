@@ -124,6 +124,24 @@ def test_base_optimizer() -> None:
     np.testing.assert_array_equal(zeroptim.ask().args[0], [0, 0])
 
 
+@testing.parametrized(
+    positive=(1e15, 1e15, 6e14, 1.0),
+    negative=(0.0, -1e15, -4e14, 0.0),
+    near_overflow=(-1e154, -1e154, -6e153, 0.0),
+    overflow=(-1e200, -1e200, -6e199, 0.0),
+)
+def test_repeated_large_losses(first: float, second: float, other: float, expected: float) -> None:
+    optimizer = ng.optimizers.RandomSearch(ng.p.Scalar(), budget=3)
+    for x, loss in [(0.0, first), (0.0, second), (1.0, other)]:
+        optimizer.tell(optimizer.parametrization.spawn_child(new_value=x), loss)
+    assert optimizer.recommend().value == expected
+    point = optimizer.archive[[0.0]]
+    assert point.mean == (first + second) / 2
+    assert point.get_estimation("minimum") == min(first, second)
+    assert point.square == first * first / 2 + second * second / 2
+    assert np.isfinite(point.variance)
+
+
 def test_optimize_and_dump(tmp_path: Path) -> None:
     optimizer = optimizerlib.OnePlusOne(parametrization=1, budget=100, num_workers=5)
     optimizer.register_callback(

@@ -293,6 +293,31 @@ def test_chaining_stops_recast_threads() -> None:
     assert not thread.is_alive()
 
 
+@pytest.mark.parametrize("rescaled", [False, True])  # type: ignore
+def test_portfolio_stops_threads_of_members_without_budget(rescaled: bool) -> None:
+    # the recast member has no budget of its own, so only the portfolio's budget can stop it
+    param = ng.p.Array(shape=(2,))
+    cls: tp.Any = (
+        optimizerlib.Rescaled(base_optimizer=EndlessOptimizer, scale=0.5) if rescaled else EndlessOptimizer
+    )
+    member = cls(param, budget=None)
+    recast = member._optimizer if rescaled else member
+    assert recast.budget is None
+    portfolio = optimizerlib.ConfPortfolio(optimizers=[member, optimizerlib.OnePlusOne(param)])(
+        param, budget=20
+    )
+    for _ in range(19):
+        portfolio.tell(portfolio.ask(), 1.0)
+    thread = _thread(recast)
+    assert thread.is_alive()
+    portfolio.tell(portfolio.ask(), 1.0)  # spends the budget
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    for _ in range(4):  # still usable, the recast member now provides random points
+        portfolio.tell(portfolio.ask(), 1.0)
+    portfolio.close()
+
+
 _EXIT_SCRIPT_HEADER = """
 import warnings
 import numpy as np
@@ -323,6 +348,13 @@ optimizer.minimize(cost)
     "context_manager": """
 with EndlessOptimizer(parametrization=2, budget=10) as optimizer:
     optimizer.tell(optimizer.ask(), 1.0)
+""",
+    "portfolio_member_without_budget": """
+import nevergrad as ng
+param = ng.p.Array(shape=(2,))
+members = [EndlessOptimizer(param, budget=None), optimizerlib.OnePlusOne(param)]
+optimizer = optimizerlib.ConfPortfolio(optimizers=members)(param, budget=20)
+optimizer.minimize(cost)
 """,
     "chaining_with_scipy": """
 chaining = optimizerlib.Chaining([optimizerlib.Cobyla, optimizerlib.OnePlusOne, optimizerlib.SQP], ["tenth", "most"])

@@ -132,43 +132,40 @@ class HypervolumePareto:
         if self._hypervolume is None:
             self._hypervolume = HypervolumeIndicator(self._upper_bounds)
             self._pf._hypervolume = self._hypervolume
-        new_volume = self._volume_with(losses)
-        if new_volume > self._best_volume:
-            # This point is good! Let us give him a great mono-fitness value.
-            self._best_volume = new_volume
+        new_volume, dominated = self._volume_with(losses)
+        # A non-dominated point can add no volume at a bound or because of rounding.
+        if new_volume > self._best_volume or (not dominated and np.isfinite(new_volume)):
+            self._best_volume = max(self._best_volume, new_volume)
             self._pf.add_to_pareto(parameter)
-            self._raw_volume = new_volume
-            return -new_volume
+            self._raw_volume = self._best_volume
+            return -self._best_volume
         else:
             # This point is not on the front
             # First we prune.
             distance_to_pareto = float("Inf")
             for param in self._pf.get_front():
                 stored_losses = param.losses
-                # TODO the following is probably not good at all:
-                # -> +inf if no point is strictly better (but lower if it is)
                 if (stored_losses <= losses).all():
                     distance_to_pareto = min(distance_to_pareto, min(losses - stored_losses))
             assert distance_to_pareto >= 0
             return 0.0 if self._no_hypervolume else -new_volume + distance_to_pareto
 
-    def _volume_with(self, losses: np.ndarray) -> float:
-        """Hypervolume of the points in self._pf.get_raw() together with losses, computed as the
-        cached volume of the raw points plus the exclusive contribution of losses
-        """
+    def _volume_with(self, losses: np.ndarray) -> tp.Tuple[float, bool]:
+        """Return the hypervolume including losses and whether a stored point weakly dominates them."""
         assert self._hypervolume is not None
         raw = np.array([pa.losses for pa in self._pf.get_raw()], dtype=float).reshape(-1, losses.size)
         if self._raw_volume is None:
             self._raw_volume = self._hypervolume.compute(raw)
         if (raw <= losses).all(axis=1).any():
-            return self._raw_volume  # losses is weakly dominated, it does not add any volume
+            return self._raw_volume, True
         # the volume dominated by losses but not by the raw points is the volume of the box between
         # losses and the reference, minus the hypervolume of the raw points limited to that box
         reference = self._hypervolume.reference_point
         limited = np.maximum(raw, losses)
         limited = _non_dominated(limited[(limited < reference).all(axis=1)])
         box = float(np.prod(reference - losses))
-        return self._raw_volume + box - (self._hypervolume.compute(limited) if limited.size else 0.0)
+        overlap = self._hypervolume.compute(limited) if limited.size else 0.0
+        return self._raw_volume + (box - overlap), False
 
     def pareto_front(
         self, size: tp.Optional[int] = None, subset: str = "random", subset_tentatives: int = 12

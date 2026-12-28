@@ -9,6 +9,7 @@ import sys
 from scipy import stats
 import nevergrad as ng
 import nevergrad.common.typing as tp
+from nevergrad.parametrization import core
 
 # decorators to be used when testing on Windows is unecessary
 # or cumbersome
@@ -70,3 +71,45 @@ def no_test_tabu_sum() -> None:
             valuesT += [of(recomT)]
         pval = stats.mannwhitneyu(valuesT, values, alternative="less").pvalue
         assert pval < 0.1, f"{o} fails the Tabu search test: pval = {pval}."
+
+
+@pytest.mark.parametrize("name", ["DiscreteOnePlusOneT", "SADiscreteLenglerOnePlusOneExp09"])  # type: ignore
+@pytest.mark.parametrize(  # type: ignore
+    "make_param",
+    [
+        lambda: ng.p.Instrumentation(ng.p.Choice(["a", "b", "c"]), y=ng.p.Array(shape=(2,))),
+        lambda: ng.p.Tuple(ng.p.Array(shape=(2,)), ng.p.Choice([[1, 2], [3]])),
+        lambda: ng.p.Dict(x=ng.p.Choice([{1, 2}, {3}])),  # unhashable leaf, works on main through str
+    ],
+)
+def test_tabu_with_nested_values(name: str, make_param: tp.Callable[[], ng.p.Parameter]) -> None:
+    optim = ng.optimizers.registry[name](make_param(), budget=10)
+    optim.minimize(lambda *args, **kwargs: 0.0)
+    assert optim.parametrization.tabu_set
+
+
+def test_tabu_with_mixed_key_dict_options() -> None:
+    param = ng.p.Dict(x=ng.p.Choice([{1: 2, "a": 3}, {1: 3}]), y=ng.p.Choice(range(30)))
+    optim = ng.optimizers.DiscreteOnePlusOneT(param, budget=10)
+    optim.minimize(lambda x: 0.0)
+    assert optim.parametrization.tabu_set
+
+
+@pytest.mark.parametrize(  # type: ignore
+    "first,second",
+    [(1, 1.0), (1, True), (np.zeros(2), np.zeros((2, 1))), (np.zeros(1, dtype=int), np.zeros(1))],
+)
+def test_tabu_key_keeps_distinct_values(first: tp.Any, second: tp.Any) -> None:
+    assert core._tabu_key({"a": first}) != core._tabu_key({"a": second})
+
+
+def test_tabu_rejects_evaluated_values() -> None:
+    param = ng.p.Instrumentation(ng.p.Choice(["a", "b", "c"]))
+    param.random_state.seed(12)
+    optim = ng.optimizers.DiscreteOnePlusOneT(param, budget=3)
+    values = set()
+    for _ in range(3):
+        candidate = optim.ask()
+        values.add(candidate.args[0])
+        optim.tell(candidate, 0.0)
+    assert values == {"a", "b", "c"}

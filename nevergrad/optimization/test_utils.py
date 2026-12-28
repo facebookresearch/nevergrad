@@ -55,7 +55,7 @@ def test_get_nash() -> None:
         zeroptim.archive[array].count += 4 - k
     nash = utils._get_nash(zeroptim)
     testing.printed_assert_equal(nash, [((2,), 3), ((1,), 4), ((0,), 5)])
-    np.random.seed(12)
+    zeroptim.parametrization.random_state.seed(12)
     output = utils.sample_nash(zeroptim)
     np.testing.assert_equal(output, (2,))
 
