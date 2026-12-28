@@ -7,6 +7,7 @@ import typing as tp
 import numpy as np
 import nevergrad as ng
 from nevergrad.common import testing
+from nevergrad.parametrization import discretization
 from . import utils
 from .mutations import Mutator
 from .differentialevolution import Crossover
@@ -55,6 +56,30 @@ def test_run_with_array(name: str) -> None:
     mutator.random_state.seed(12)
     output2 = func(np.array(data))
     np.testing.assert_equal(output1, output2)
+
+
+@testing.parametrized(
+    arity_2=(2,),
+    arity_3=(3,),
+    arity_10=(10,),
+    arity_500=(500,),  # used for continuous variables
+)
+def test_coordinatewise_mutation(arity: int) -> None:
+    mutator = Mutator(np.random.RandomState(12))
+    dimension = 6
+    for _ in range(50):
+        indices = mutator.random_state.randint(arity, size=dimension)
+        parent = discretization.inverse_threshold_discretization(indices, arity=arity)  # type: ignore
+        modified = np.ones(dimension, dtype=bool)
+        output = mutator.coordinatewise_mutation(parent, np.ones(dimension), modified, arity=arity)
+        np.testing.assert_array_less(np.abs(output), 4)
+        moves = np.array(discretization.threshold_discretization(output, arity=arity)) - indices
+        # the vector must tell which variables moved, by one step unless the step leaves the range
+        assert modified.any()
+        np.testing.assert_array_equal(moves[~modified], 0)
+        inside = (indices > 0) & (indices < arity - 1)
+        np.testing.assert_array_equal(np.abs(moves[modified & inside]), 1)
+        np.testing.assert_array_less(np.abs(moves), 2)
 
 
 @testing.parametrized(

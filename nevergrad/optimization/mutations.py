@@ -101,22 +101,35 @@ class Mutator:
         self,
         parent: tp.ArrayLike,
         velocity: tp.ArrayLike,
-        boolean_vector: tp.ArrayLike,
+        boolean_vector: np.ndarray,
         arity: int,
     ) -> tp.ArrayLike:
         """This is the anisotropic counterpart of the classical 1+1 mutations in discrete domains
-        with tunable intensity: it is useful for anisotropic adaptivity."""
+        with tunable intensity: it is useful for anisotropic adaptivity.
+
+        Parameters
+        ----------
+        parent: array-like
+            the point to mutate
+        velocity: array-like
+            the step of each variable, as a number of values
+        boolean_vector: np.ndarray
+            boolean array which is updated in place, to True for the mutated variables and False for the others
+        arity: int
+            the number of possible distinct values
+        """
         dimension = len(parent)
-        boolean_vector = np.zeros(dimension, dtype=bool)
+        boolean_vector[:] = False
         while not any(boolean_vector):
-            boolean_vector = self.random_state.rand(dimension) < (1.0 / dimension)
+            boolean_vector[:] = self.random_state.rand(dimension) < (1.0 / dimension)
         discrete_data = discretization.threshold_discretization(parent, arity=arity)
         discrete_data = np.where(  # type: ignore
             boolean_vector,
             discrete_data + self.random_state.choice([-1.0, 1.0], size=dimension) * velocity,
             discrete_data,
         )
-        return discretization.inverse_threshold_discretization(discrete_data)
+        discrete_data = np.clip(discrete_data, 0, arity - 1)  # type: ignore
+        return discretization.inverse_threshold_discretization(discrete_data, arity=arity)
 
     def discrete_mutation(self, parent: tp.ArrayLike, arity: int = 2) -> tp.ArrayLike:
         """This is the most classical discrete 1+1 mutation of the evolution literature."""
