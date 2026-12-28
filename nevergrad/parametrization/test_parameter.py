@@ -344,7 +344,7 @@ def test_log() -> None:
         {"lower": float("nan"), "upper": 1.0},
     ],
 )
-def test_log_with_non_positive_value(kwargs: tp.Dict[str, float]) -> None:
+def test_log_with_non_positive_value(kwargs: tp.Dict[str, tp.Any]) -> None:
     with pytest.raises(errors.NevergradValueError, match="Log only handles strictly positive values"):
         par.Log(**kwargs)
 
