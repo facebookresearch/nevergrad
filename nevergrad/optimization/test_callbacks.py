@@ -108,7 +108,7 @@ class _EarlyStoppingTestee:
     def __init__(self, val=None, multi=False) -> None:
         self.num_calls = 0
         self.val = val
-        self.multi = False
+        self.multi = multi
 
     def __call__(self, *args, **kwds) -> tp.Union[float, tp.Tuple]:
         self.num_calls += 1
