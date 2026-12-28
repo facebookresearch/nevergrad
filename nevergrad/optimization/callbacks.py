@@ -351,7 +351,9 @@ class EarlyStopping:
 
     @classmethod
     def no_improvement_stopper(cls, tolerance_window: int) -> "EarlyStopping":
-        """Early stop when loss didn't reduce during tolerance_window asks"""
+        """Early stop when loss didn't reduce (or the Pareto front didn't change, for multiobjective
+        optimization) during tolerance_window asks
+        """
         return cls(_LossImprovementToleranceCriterion(tolerance_window))
 
 
@@ -370,9 +372,18 @@ class _LossImprovementToleranceCriterion:
     def __init__(self, tolerance_window: int) -> None:
         self._tolerance_window: int = tolerance_window
         self._best_value: tp.Optional[np.ndarray] = None
+        self._best_front: tp.Set[tp.Tuple[float, ...]] = set()
         self._tolerance_count: int = 0
 
     def __call__(self, optimizer: base.Optimizer) -> bool:
+        if optimizer.num_objectives > 1:  # there is no recommendation, only a Pareto front
+            front = {tuple(param.losses) for param in optimizer.pareto_front()}
+            if front == self._best_front:
+                self._tolerance_count += 1
+            else:
+                self._tolerance_count = 0
+                self._best_front = front
+            return self._tolerance_count > self._tolerance_window
         best_param = optimizer.provide_recommendation()
         if best_param is None or (best_param.loss is None and best_param._losses is None):
             return False
