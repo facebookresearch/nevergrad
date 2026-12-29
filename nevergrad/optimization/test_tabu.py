@@ -48,7 +48,7 @@ def summation(x: tp.ArrayLike) -> float:
 
 
 @skip_win_perf  # type: ignore
-def no_test_tabu_sum() -> None:
+def test_tabu_sum() -> None:
 
     num_tests = 147
     for o in ["DiscreteOnePlusOne"]:
@@ -113,3 +113,36 @@ def test_tabu_rejects_evaluated_values() -> None:
         values.add(candidate.args[0])
         optim.tell(candidate, 0.0)
     assert values == {"a", "b", "c"}
+
+
+TABU_OPTIMIZERS = [
+    name
+    for name, opt in ng.optimizers.registry.items()
+    if isinstance(opt, ng.optimizers.ParametrizedOnePlusOne) and opt.config().get("tabu_length", 0)
+]
+
+
+@pytest.mark.parametrize("name", TABU_OPTIMIZERS)  # type: ignore
+def test_tabu_optimizers_recommend_their_best_point(name: str) -> None:
+    param = ng.p.TransitionChoice(range(2), repetitions=30)
+    param.random_state.seed(12)
+    optim = ng.optimizers.registry[name](param, budget=100)
+    losses = []
+    for _ in range(100):
+        candidate = optim.ask()
+        losses.append(30.0 - sum(candidate.value))
+        optim.tell(candidate, losses[-1])
+    assert min(losses) < losses[0]
+    assert 30 - sum(optim.recommend().value) == min(losses)
+    assert len(optim.archive) > 1
+
+
+def test_tabu_still_penalizes_constraint_violations() -> None:
+    param = ng.p.TransitionChoice(range(10), repetitions=2)
+    param.register_cheap_constraint(lambda x: x[0] >= 5)
+    optim = ng.optimizers.DiscreteOnePlusOneT(param, budget=10)
+    allowed, forbidden = param.spawn_child(new_value=(5, 0)), param.spawn_child(new_value=(0, 0))
+    optim.tell(allowed, 1.0)
+    optim.tell(forbidden, 0.0)
+    assert tuple(optim.recommend().value) == (5, 0)
+    assert len(optim.archive) == 1

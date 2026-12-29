@@ -452,7 +452,10 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
             callback(self, candidate, loss)
         no_update = False
 
-        if not candidate.satisfies_constraints(self.parametrization) and self.budget is not None:
+        # ask() already added the candidate to the tabu list, this does not make it a constraint violation
+        satisfies = candidate.satisfies_constraints(self.parametrization)
+        satisfies = satisfies or candidate.satisfies_constraints(self.parametrization, no_tabu=True)
+        if not satisfies and self.budget is not None:
             penalty = self._constraints_manager.penalty(candidate, self.num_ask, self.budget)
             no_update = True
             loss = loss + penalty
