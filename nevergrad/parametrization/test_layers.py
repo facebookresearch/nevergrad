@@ -141,6 +141,21 @@ def test_bounded_int_casting() -> None:
         assert param.value == val, f"Wrong value after move {move}"
 
 
+@testing.parametrized(
+    small=(ng.p.Scalar(lower=-3, upper=12), -3, 12),
+    odd=(ng.p.Scalar(lower=20001, upper=65535), 20001, 65535),
+    negative=(ng.p.Scalar(lower=-65535, upper=-20001), -65535, -20001),
+    huge=(ng.p.Scalar(lower=0, upper=2**53 - 1), 0, 2**53 - 1),
+    log=(ng.p.Log(lower=1, upper=100000), 1, 100000),
+    small_log=(ng.p.Log(lower=1, upper=859), 1, 859),
+)
+def test_int_casting_reaches_bounds(param: ng.p.Scalar, lower: int, upper: int) -> None:
+    param.set_integer_casting()
+    for value in (lower, upper):
+        param.value = value
+        assert param.value == value
+
+
 def test_rand_int_casting() -> None:
     param = _datalayers.Bound(0, 1)(ng.p.Array(shape=(100, 10)) + 0.2)
     param = _datalayers.Int(deterministic=False)(param)

@@ -273,12 +273,14 @@ class Int(Layered, Filterable):
         if not self.deterministic:
             out += self.random_state.rand(*out.shape) - 0.5
         out = np.round(out).astype(np.int64)
-        # make sure rounding does not reach beyond the bounds
-        eps = 1e-12
+        # make sure rounding does not reach beyond the bounds, with a tolerance relative to the bounds
+        # because an exponent can make them slightly off (eg: 99999.99999999994 instead of 100000)
         if bounds[0] is not None:
-            out = np.maximum(_to_int(bounds[0] + 0.5 - eps), out)
+            eps = np.clip(1e-13 * np.abs(bounds[0]), 1e-12, 0.25)
+            out = np.maximum(_to_int(np.ceil(bounds[0] - eps)), out)
         if bounds[1] is not None:
-            out = np.minimum(_to_int(bounds[1] - 0.5 + eps), out)
+            eps = np.clip(1e-13 * np.abs(bounds[1]), 1e-12, 0.25)
+            out = np.minimum(_to_int(np.floor(bounds[1] + eps)), out)
         # return out
         self._cache = out
         return self._cache
