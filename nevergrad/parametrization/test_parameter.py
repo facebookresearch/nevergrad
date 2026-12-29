@@ -412,6 +412,14 @@ def test_array_bounded_initialization() -> None:
     assert array.sigma.value == 0.5
 
 
+def test_array_bounded_sampling() -> None:
+    # uniform between the bounds, unless an initial value is provided
+    array = par.Array(shape=(100,), lower=-1000, upper=1000).set_mutation(sigma=1)
+    assert np.max(np.abs(array.sample().value)) > 100
+    array = par.Array(init=np.zeros(100), lower=-1000, upper=1000).set_mutation(sigma=1)
+    assert np.max(np.abs(array.sample().value)) < 100
+
+
 @pytest.mark.parametrize("method", ["clipping", "bouncing", "tanh", "arctan"])
 def test_array_column_bounds(method: str) -> None:
     lower = np.array([-10.0, -20.0, -30.0])

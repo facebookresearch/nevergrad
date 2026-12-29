@@ -72,6 +72,7 @@ class Data(core.Parameter):
             upper = np.array(upper, dtype=float)
         if sum(x is None for x in [init, shape]) != 1:
             raise ValueError('Exactly one of "init" or "shape" must be provided')
+        no_init = init is None
         if init is not None:
             init = np.asarray(init, dtype=float)  # , copy=False)
         else:
@@ -89,9 +90,7 @@ class Data(core.Parameter):
         if num_bounds:
             from . import _datalayers
 
-            layer = _datalayers.Bound(
-                lower=lower, upper=upper, uniform_sampling=init is None and num_bounds == 2
-            )
+            layer = _datalayers.Bound(lower=lower, upper=upper, uniform_sampling=no_init and num_bounds == 2)
             if num_bounds == 2:
                 sigma = (layer.bounds[1] - layer.bounds[0]) / 6
         # set parameters
