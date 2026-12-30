@@ -10,6 +10,17 @@ from . import mlfunctionlib
 
 
 @testing.parametrized(
+    sine=("artificial", np.sin),
+    cosine=("artificialcos", np.cos),
+    square=("artificialsquare", np.square),
+)
+def test_mltuning_training_targets(dataset: str, target: tp.Callable[[np.ndarray], np.ndarray]) -> None:
+    func = mlfunctionlib.MLTuning(regressor="decision_tree_depth", data_dimension=3, dataset=dataset)
+    func.make_dataset(3, dataset)
+    np.testing.assert_allclose(func.y_train, target(func.X_train).sum(axis=1))
+
+
+@testing.parametrized(
     decision_tree_depth=(
         dict(regressor="decision_tree_depth", data_dimension=1, dataset="artificial"),
         dict(depth=3),
