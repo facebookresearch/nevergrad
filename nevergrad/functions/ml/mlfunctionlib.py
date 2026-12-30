@@ -32,7 +32,7 @@ class MLTuning(ExperimentFunction):
     data_dimension: int
         dimension of the data we generate. None if not an artificial dataset.
     dataset: str
-        type of dataset; can be diabetes, boston, artificial, artificialcoos, artificialsquare.
+        type of dataset; can be diabetes, boston, artificial, artificialcos, artificialsquare.
     overfitter: bool
         if we want the evaluation to be the same as during the optimization run. This means that instead
         of train/valid/error, we have train/valid/valid. This is for research purpose, when we want to check if an algorithm
@@ -324,7 +324,7 @@ class MLTuning(ExperimentFunction):
             "artificialcos": np.cos,
             "artificialsquare": np.square,
         }[dataset]
-        y = np.sum(np.sin(X), axis=1).ravel()
+        y = np.sum(target_function(X), axis=1).ravel()
         self.X_train = X  # Training set.
         self.y_train = y  # Labels of the training set.
 
