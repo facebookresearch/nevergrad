@@ -492,7 +492,9 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
     def _preprocess_multiobjective(self, candidate: p.Parameter) -> tp.FloatLoss:
         if self._hypervolume_pareto is None:
             self._hypervolume_pareto = mobj.HypervolumePareto(
-                auto_bound=self._MULTIOBJECTIVE_AUTO_BOUND, no_hypervolume=self._no_hypervolume
+                auto_bound=self._MULTIOBJECTIVE_AUTO_BOUND,
+                seed=self._rng,
+                no_hypervolume=self._no_hypervolume,
             )
         return self._hypervolume_pareto.add(candidate)
 

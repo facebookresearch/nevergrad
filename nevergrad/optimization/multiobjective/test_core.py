@@ -218,3 +218,20 @@ def test_hypervolume_pareto_incremental_volume(num_objectives: int, auto_bound: 
             if len(new_raw) > len(raw) and best_volume >= 0:  # added while a point within bounds exists
                 assert not (raw <= losses).all(axis=1).any(), "A weakly dominated point was added"
                 assert loss == -hvol._raw_volume
+
+
+@pytest.mark.parametrize("subset", ["random", "loss-covering", "EPS", "domain-covering"])  # type: ignore
+def test_pareto_front_subset_follows_seed(subset: str) -> None:
+    def multiobjective(x: np.ndarray) -> tp.List[float]:
+        return [float(x[0] ** 2 + x[1] ** 2), float((x[0] - 1) ** 2 + x[1] ** 2)]
+
+    subsets = []
+    for _ in range(2):
+        param = ng.p.Array(shape=(2,))
+        param.random_state.seed(12)
+        optimizer = ng.optimizers.RandomSearch(parametrization=param, budget=80)
+        optimizer.minimize(multiobjective)
+        assert len(optimizer.pareto_front()) > 3
+        # several draws, so that identical subsets by chance are unlikely without the seed
+        subsets.append([[tuple(p.value) for p in optimizer.pareto_front(3, subset=subset)] for _ in range(4)])
+    assert subsets[0] == subsets[1]
