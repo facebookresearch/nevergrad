@@ -61,7 +61,7 @@ Example (please note that :code:`nevergrad` needs to be cloned in your working d
     python -m nevergrad.benchmark additional_experiment --imports=nevergrad/benchmark/additional/example.py
 
 See the `example file <https://github.com/facebookresearch/nevergrad/blob/main/nevergrad/benchmark/additional/example.py>`_ to understand more precisely how functions/optimizers/experiments are specified. You can also submit a pull request to add your code directly in :code:`nevergrad`.
-In this case, please refer to these [guidelines](adding_an_algorithm.md).
+In this case, please refer to these :ref:`guidelines <adding-an-algorithm>`.
 
 Functions used for the experiments must derive from :code:`nevergrad.functions.ExperimentFunction`. This class implements features necessary for the benchmarks:
 

@@ -70,7 +70,7 @@ You can print the full list of optimizers with:
     :start-after: DOC_OPT_REGISTRY_0
     :end-before: DOC_OPT_REGISTRY_1
 
-The [optimization documentation](docs/optimization.md) contains more information on how to use several workers,
+The :doc:`optimization documentation <optimization>` contains more information on how to use several workers,
 take full control of the optimization through the :code:`ask` and :code:`tell` interface, perform multiobjective optimization,
 as well as pieces of advice on how to choose the proper optimizer for your problem.
 

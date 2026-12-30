@@ -92,6 +92,8 @@ By contributing to :code:`nevergrad`, you agree that your contributions will be 
 under the LICENSE file in the root directory of this source tree.
 
 
+.. _adding-an-algorithm:
+
 Adding an algorithm
 ===================
 
