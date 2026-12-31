@@ -236,25 +236,11 @@ class RecastOptimizer(base.Optimizer):
         else:
             return None  # use default
 
-    def tell(
-        self,
-        candidate: p.Parameter,
-        loss: tp.Loss,
-        constraint_violation: tp.Optional[tp.Loss] = None,
-        penalty_style: tp.Optional[tp.ArrayLike] = None,
-    ) -> None:
-        super().tell(candidate, loss, constraint_violation, penalty_style)
-        self._stop_thread_if_budget_is_spent()
-
-    def _stop_thread_if_budget_is_spent(self) -> None:
-        """Stops the background thread (without waiting for it) once the asked candidates
-        have consumed the budget, so that it does not linger until garbage collection, eg when
-        this optimizer is a component of a Chaining or a Portfolio.
+    def _stop_threads(self) -> None:
+        """Stops the background thread (without waiting for it).
         Later asks, if any, provide random points, as when the underlying optimizer has converged.
         """
-        if self.budget is None or self._messaging_thread is None:
-            return
-        if self.num_tell - self.num_tell_not_asked >= self.budget:
+        if self._messaging_thread is not None:
             self._messaging_thread.stop()
 
     def close(self) -> None:
@@ -383,7 +369,7 @@ class SequentialRecastOptimizer(RecastOptimizer):
             self._internal_ask_candidate()
 
         self._enable_pickling = True
-        self._stop_thread_if_budget_is_spent()
+        self._stop_threads_if_budget_is_spent()
 
 
 class BatchRecastOptimizer(RecastOptimizer):

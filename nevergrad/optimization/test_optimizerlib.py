@@ -927,8 +927,6 @@ def test_parametrization_offset(name: str) -> None:
     parametrization = ng.p.Instrumentation(ng.p.Array(init=[1e12, 1e12]))
     with testing.suppress_nevergrad_warnings():
         optimizer = registry[name](parametrization, budget=100, num_workers=1)
-    if optimizer.parametrization.tabu_length > 0:
-        return
     for k in range(10 if "BO" not in name else 2):
         candidate = optimizer.ask()
         assert (
@@ -1156,20 +1154,45 @@ def test_paraportfolio_de() -> None:
 
 
 @pytest.mark.parametrize("bounded", [False, True])  # type: ignore
-@pytest.mark.parametrize("name", ["CmaFmin2", "MetaModelFmin2", "NeuralMetaModel", "SVMMetaModel", "HSDE"])  # type: ignore
+@pytest.mark.parametrize(  # type: ignore
+    "name",
+    [
+        "CmaFmin2",
+        "MetaModelFmin2",
+        "NeuralMetaModel",
+        "SVMMetaModel",
+        "HSDE",
+        "VoronoiDE",
+        "SmootherDiscreteLenglerOnePlusOne",
+        "LognormalDiscreteOnePlusOne",
+        "ShiftedOnePlusOne",
+        "NgIoh13",
+        "NgIoh18",
+    ],
+)
 def test_seeding_without_global_random_state(name: str, bounded: bool) -> None:
     """These optimizers (including their metamodels) follow the parametrization's seed, leave numpy's
     global random state alone, and recommending does not change the next asks"""
 
     def run(seed: int, global_seed: int, recommend: bool = False) -> np.ndarray:
         np.random.seed(global_seed)
-        param = ng.p.Array(shape=(3,))
+        # Voronoi crossover and smoothing need a 2D array
+        shape = (4, 4) if name in ["VoronoiDE", "SmootherDiscreteLenglerOnePlusOne"] else (3,)
+        budget = 80
+        if name.startswith("NgIoh"):  # large budgets build a portfolio of rescaled optimizers
+            shape, budget = (2,), 5000
+        optimizer_cls: tp.Any
+        if name == "ShiftedOnePlusOne":
+            optimizer_cls = optlib.Rescaled(base_optimizer=optlib.OnePlusOne, shift=1.0)
+        else:
+            optimizer_cls = registry[name]
+        param = ng.p.Array(shape=shape)
         if bounded:
             param.set_bounds(-2.0, 2.0)
         param.random_state = np.random.RandomState(seed)
         global_state = np.random.get_state()
         points = []
-        with registry[name](param, budget=80) as optimizer:
+        with optimizer_cls(param, budget=budget) as optimizer:
             for k in range(80):
                 candidate = optimizer.ask()
                 points.append(candidate.value)
@@ -1446,3 +1469,29 @@ def test_weighted_moo_de() -> None:
         for u in DE.pareto_front():
             x = x + u.losses
         assert index == list(x).index(min(x))
+
+
+@pytest.mark.parametrize(  # type: ignore
+    "name",
+    [
+        prefix + method + suffix
+        for method in ["BFGSCMA", "SQPCMA"]
+        for prefix in ["", "Log", "Sqrt"]
+        for suffix in ["", "Plus"]
+    ]
+    + [prefix + "MultiBFGS" + suffix for prefix in ["", "Log", "Sqrt"] for suffix in ["", "Plus"]]
+    + ["MultiCobyla", "MultiCobylaPlus", "ForceMultiCobyla", "MultiSQP", "MultiSQPPlus"]
+    + ["FSQPCMA", "F2SQPCMA", "F3SQPCMA"],
+)
+def test_passive_portfolio_members(name: str) -> None:
+    optimizer = registry[name](parametrization=3, budget=100, num_workers=5)
+    expected = {method for method in ["BFGS", "Cobyla", "SQP"] if method in name}
+    if name == "MultiBFGS":
+        expected = {"RBFGS"}
+    if "CMA" in name:
+        expected.add("MetaCMA")
+    # the "Plus" variants and F3SQPCMA wrap the sequential optimizers for rescaling them
+    members = [getattr(opt, "_optimizer", opt) for opt in optimizer.optims]  # type: ignore
+    assert {opt.name for opt in members} == expected
+    guesses = [opt.initial_guess for opt in members if opt.name != "MetaCMA"]
+    assert sum(guess is None for guess in guesses) <= 2, "Initializations should differ"

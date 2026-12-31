@@ -262,10 +262,43 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
         if self.__dict__.get("_closing", False):
             return  # already closed, or being closed (sub-optimizers referencing their parent)
         self._closing = True
+        for sub in self._sub_optimizers():
+            sub.close()
+
+    def _sub_optimizers(self) -> tp.List["Optimizer"]:
+        """Optimizers held in the attributes of this one, directly or in a list or tuple
+        (eg: the members of a Portfolio or a Chaining, the optimizer selected by NGOpt)
+        """
+        subs: tp.List[Optimizer] = []
         for value in list(self.__dict__.values()):
             for sub in value if isinstance(value, (list, tuple)) else (value,):
                 if isinstance(sub, Optimizer) and sub is not self:
-                    sub.close()
+                    subs.append(sub)
+        return subs
+
+    def _stop_threads_if_budget_is_spent(self) -> None:
+        """Once the asked candidates have consumed the budget, stops the background threads of
+        this optimizer and of its sub-optimizers at any depth, without waiting for them.
+        Sub-optimizers often have no budget of their own (eg: members of a Portfolio), so they
+        would not stop by themselves, and a thread which is still running when the interpreter
+        exits makes it wait forever.
+        Unlike :code:`close`, this keeps the optimizer usable: later asks of an optimizer whose
+        thread was stopped provide random points, as when the underlying optimizer has converged.
+        """
+        if self.budget is None or self.num_tell - self.num_tell_not_asked < self.budget:
+            return
+        seen: tp.Set[int] = set()
+        stack: tp.List[Optimizer] = [self]
+        while stack:
+            optimizer = stack.pop()
+            if id(optimizer) in seen:
+                continue
+            seen.add(id(optimizer))
+            optimizer._stop_threads()
+            stack.extend(optimizer._sub_optimizers())
+
+    def _stop_threads(self) -> None:
+        """Stops the background threads of this optimizer only, without waiting for them"""
 
     def __enter__(self: X) -> X:
         return self
@@ -454,6 +487,7 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
             self._internal_tell_not_asked(candidate, loss)
             self._num_tell_not_asked += 1
         self._num_tell += 1
+        self._stop_threads_if_budget_is_spent()
 
     def _preprocess_multiobjective(self, candidate: p.Parameter) -> tp.FloatLoss:
         if self._hypervolume_pareto is None:

@@ -24,6 +24,19 @@ from .base import registry
 from . import recaster
 from .recastlib import _NonObjectMinimizeBase
 
+# optimizerlib imports this module with "*": export the optimizers only, not the imported modules
+__all__ = [
+    "CmaFmin2",
+    "Pymoo",
+    "PymooBIPOP",
+    "PymooBatch",
+    "PymooBatchNSGA2",
+    "PymooCMAES",
+    "PymooNSGA2",
+    "SMAC3",
+    "pysot",
+]
+
 
 @registry.register
 class CmaFmin2(base.Optimizer):
