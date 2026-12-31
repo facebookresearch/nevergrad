@@ -259,6 +259,7 @@ class Data(core.Parameter):
         exponent: float
             exponent for the logarithmic mode. With the default sigma=1, using exponent=2 will perform
             x2 or /2 "on average" on the value at each mutation.
+            Must be strictly positive and different from 1.
 
         Returns
         -------
@@ -275,8 +276,8 @@ class Data(core.Parameter):
         if exponent is not None:
             from . import _datalayers
 
-            if exponent <= 0.0:
-                raise ValueError("Only exponents strictly higher than 0.0 are allowed")
+            if exponent <= 0.0 or exponent == 1.0:
+                raise ValueError("Only exponents strictly higher than 0.0 and different from 1.0 are allowed")
             value = self.value
             layer = _datalayers.Exponent(base=exponent)
             layer._LEGACY = True
@@ -501,6 +502,7 @@ class Log(Scalar):
         initial value of the variable. If not provided, it is set to the middle of lower and upper in log space
     exponent: float or None
         exponent for the log mutation: an exponent of 2.0 will lead to mutations by factors between around 0.5 and 2.0
+        Must be strictly positive and different from 1 when provided.
         By default, it is set to either 2.0, or if the parameter is completely bounded to a factor so that bounds are
         at 3 sigma in the transformed space.
     lower: float or None

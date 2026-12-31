@@ -184,6 +184,9 @@ class Exponent(ForwardableOperation):
         super().__init__(base)
         if base <= 0:
             raise errors.NevergradValueError("Exponent must be strictly positive")
+        if base == 1:
+            # 1**x is always 1: the value would be frozen and could not be transformed back
+            raise errors.NevergradValueError("Exponent must be different from 1")
         self._base = base
         self._name = f"exp={base:.2f}"
 
