@@ -392,6 +392,16 @@ class Optimizer:  # pylint: disable=too-many-instance-attributes
         will use this suggestion.
         """
         # Check loss type
+        if (
+            isinstance(loss, (tuple, list, np.ndarray))
+            and not (isinstance(loss, np.ndarray) and not loss.shape)
+            and len(loss) == 1
+        ):
+            singleton = loss[0]
+            if isinstance(singleton, np.ndarray) and singleton.size == 1:
+                singleton = singleton.flat[0]
+            if isinstance(singleton, Real):
+                loss = float(singleton)
         if isinstance(loss, (Real, float)) or (isinstance(loss, np.ndarray) and not loss.shape):
             # using "float" along "Real" because mypy does not understand "Real" for now Issue #3186
             loss = float(loss)
