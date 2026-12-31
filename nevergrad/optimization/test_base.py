@@ -7,7 +7,7 @@ import warnings
 from pathlib import Path
 import numpy as np
 import nevergrad.common.typing as tp
-from nevergrad.common import testing
+from nevergrad.common import errors, testing
 import nevergrad as ng
 from . import optimizerlib
 
@@ -100,6 +100,46 @@ def test_tell_types(value: tp.Any, error: bool) -> None:
         optim.tell(x, value, [3.0, 5.0, -1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0])  # User-chosen penalty function
 
     # def tell(self, candidate: p.Parameter, loss: tp.Loss, constraint_violation: tp.Optional[tp.Loss] = None, penalty_style: tp.Optional[str]) -> None:
+
+
+@testing.parametrized(
+    scalar=(1.0,),
+    singleton_list=([1],),
+    float32_array=(np.array([1], dtype=np.float32),),
+    integer_array=(np.array([1], dtype=int),),
+    matrix=(np.array([[1]], dtype=np.float32),),
+)
+def test_tell_singleton_loss(value: tp.Loss) -> None:
+    optimizer = ng.optimizers.OnePlusOne(parametrization=1, budget=2)
+    optimizer.parametrization.random_state.seed(12)
+    optimizer.suggest([0.0])
+    optimizer.tell(optimizer.ask(), 2.0)
+    optimizer.suggest([1.0])
+    candidate = optimizer.ask()
+    optimizer.tell(candidate, value)
+    assert candidate.loss == 1.0
+    assert optimizer.num_objectives == 1
+    np.testing.assert_array_equal(optimizer.recommend().value, [1.0])
+
+
+def test_tell_singleton_loss_clipping() -> None:
+    optimizer = ng.optimizers.OnePlusOne(parametrization=1, budget=1)
+    candidate = optimizer.ask()
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
+        optimizer.tell(candidate, np.array([[np.inf]], dtype=np.float32))
+    assert candidate.loss == 5.0e20
+    assert any(issubclass(w.category, errors.LossTooLargeWarning) for w in recorded)
+
+
+def test_tell_two_objectives() -> None:
+    optimizer = ng.optimizers.OnePlusOne(parametrization=1, budget=1)
+    optimizer.parametrization.random_state.seed(12)
+    candidate = optimizer.ask()
+    optimizer.tell(candidate, np.array([[1.0, 2.0]], dtype=np.float32))
+    assert optimizer.num_objectives == 2
+    np.testing.assert_array_equal(candidate.losses, [1.0, 2.0])
+    assert optimizer.pareto_front()[0] is candidate
 
 
 def test_base_optimizer() -> None:
