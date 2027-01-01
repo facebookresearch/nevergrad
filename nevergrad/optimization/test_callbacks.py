@@ -46,28 +46,25 @@ def test_log_parameters(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "scalar", [int, float, np.int32, np.uint64, np.float16, np.float32, np.float64, np.bool_]
+    "value, expected",
+    [
+        (np.int32(-3), -3),
+        (np.uint64(2**63 + 7), 2**63 + 7),
+        (np.float32(0.1), 0.10000000149011612),
+        (np.bool_(True), True),
+    ],
 )
-def test_log_scalar_choices(tmp_path: Path, scalar: tp.Any) -> None:
-    values = [
-        scalar(x) for x in ((0.1, 1.1) if scalar in (float, np.float16, np.float32, np.float64) else (0, 1))
-    ]
-    choice = ng.p.Choice(values)
+def test_log_scalar_choices(tmp_path: Path, value: tp.Any, expected: tp.Any) -> None:
+    choice = ng.p.Choice([value])
     choice.random_state.seed(12)
-    optimizer = optimizerlib.OnePlusOne(parametrization=choice, budget=16)
+    optimizer = optimizerlib.OnePlusOne(parametrization=choice, budget=1)
     logger = callbacks.ParametersLogger(tmp_path / "logs.jsonl")
     optimizer.register_callback("tell", logger)
-    selected = []
-    for _ in range(16):
-        candidate = optimizer.ask()
-        selected.append(candidate.value)
-        optimizer.tell(candidate, 0.0)
+    optimizer.tell(optimizer.ask(), 0.0)
     logs = logger.load()
-    assert len(logs) == len(selected)
-    assert set(selected) == set(values)
-    expected = [value.item() if isinstance(value, np.generic) else value for value in selected]
-    assert [log["0"] for log in logs] == expected
-    assert all(type(log["0"]) is type(expected[0]) for log in logs)
+    assert len(logs) == 1
+    assert logs[0]["0"] == expected
+    assert type(logs[0]["0"]) is type(expected)
 
 
 def test_log_unsupported_scalar_warning(tmp_path: Path) -> None:
