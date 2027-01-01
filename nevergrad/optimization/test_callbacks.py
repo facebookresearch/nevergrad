@@ -8,6 +8,7 @@ from pathlib import Path
 import logging
 import os
 import numpy as np
+import pytest
 import nevergrad as ng
 import nevergrad.common.typing as tp
 from . import optimizerlib
@@ -42,6 +43,37 @@ def test_log_parameters(tmp_path: Path) -> None:
     # deletion
     logger = callbacks.ParametersLogger(filepath, append=False)
     assert not logger.load()
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (np.int32(-3), -3),
+        (np.uint64(2**63 + 7), 2**63 + 7),
+        (np.float32(0.1), 0.10000000149011612),
+        (np.bool_(True), True),
+    ],
+)
+def test_log_scalar_choices(tmp_path: Path, value: tp.Any, expected: tp.Any) -> None:
+    choice = ng.p.Choice([value])
+    choice.random_state.seed(12)
+    optimizer = optimizerlib.OnePlusOne(parametrization=choice, budget=1)
+    logger = callbacks.ParametersLogger(tmp_path / "logs.jsonl")
+    optimizer.register_callback("tell", logger)
+    optimizer.tell(optimizer.ask(), 0.0)
+    logs = logger.load()
+    assert len(logs) == 1
+    assert logs[0]["0"] == expected
+    assert type(logs[0]["0"]) is type(expected)
+
+
+def test_log_unsupported_scalar_warning(tmp_path: Path) -> None:
+    optimizer = optimizerlib.OnePlusOne(parametrization=ng.p.Choice([np.complex64(1j)]), budget=1)
+    logger = callbacks.ParametersLogger(tmp_path / "logs.jsonl")
+    optimizer.register_callback("tell", logger)
+    with pytest.warns(UserWarning, match="Failing to json data"):
+        optimizer.tell(optimizer.ask(), 0.0)
+    assert logger.load() == []
 
 
 def test_multiobjective_log_parameters(tmp_path: Path) -> None:
